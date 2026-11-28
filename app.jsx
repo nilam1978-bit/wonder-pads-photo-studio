@@ -1,12 +1,4 @@
 // App shell — sidebar + topbar + route switcher
-// The Saved Gallery list comes from the shared store (gallery-store.js): small cards here, full pictures in IndexedDB.
-const readSavedShots = () => {
-  try { if (window.WPGallery) return window.WPGallery.list(); } catch (_) {}
-  try {
-    const value = JSON.parse(localStorage.getItem('wp_saved_shots') || '[]');
-    return Array.isArray(value) ? value : [];
-  } catch (_) { return []; }
-};
 const readOverviewStore = (key, fallback) => {
   try {
     const value = JSON.parse(localStorage.getItem(key) || '');
@@ -21,24 +13,24 @@ const overviewDate = (value) => {
 
 const greetingFor = (hour) => hour < 5 ? 'Good evening' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
-// Live counts for the sidebar card (photos saved, fabrics, RTS pads) — refreshed whenever any screen saves something.
+// Live counts for the sidebar card (fabrics, RTS pads) — refreshed whenever any screen saves something.
 const useStudioCounts = () => {
   const read = () => {
     const fabrics = readOverviewStore('wp_prepared_fabrics', []);
     const listings = readOverviewStore('wp_rts_listings', []);
-    return { shots: readSavedShots().length, fabrics: Array.isArray(fabrics) ? fabrics.length : 0, listings: Array.isArray(listings) ? listings.length : 0 };
+    return { fabrics: Array.isArray(fabrics) ? fabrics.length : 0, listings: Array.isArray(listings) ? listings.length : 0 };
   };
   const [counts, setCounts] = React.useState(read);
   React.useEffect(() => {
     const refresh = () => setCounts(read());
-    const names = ['wp-saved-gallery-updated','wp-fabrics-updated','wp-rts-listings-updated','wp-overview-updated','storage'];
+    const names = ['wp-fabrics-updated','wp-rts-listings-updated','wp-overview-updated','storage'];
     names.forEach(n => window.addEventListener(n, refresh));
     return () => names.forEach(n => window.removeEventListener(n, refresh));
   }, []);
   return counts;
 };
 
-// Top search: presets, saved photos, fabrics and RTS pads. Picking a result opens the right screen.
+// Top search: fabrics and RTS pads. Picking a result opens the right screen.
 const GlobalSearch = ({onGoto}) => {
   const [q, setQ] = React.useState('');
   const [open, setOpen] = React.useState(false);
@@ -53,8 +45,6 @@ const GlobalSearch = ({onGoto}) => {
     if (!term) return [];
     const has = (...vals) => vals.some(v => String(v || '').toLowerCase().includes(term));
     const out = [];
-    try { (window.readStudioPresets ? window.readStudioPresets() : []).forEach(p => { if (has(p.name, p.description, p.id)) out.push({key:'p'+p.id, kind:'Preset', title:p.name, detail:'Open in Production', go:()=>onGoto('generator', p.id)}); }); } catch (_) {}
-    readSavedShots().forEach(sh => { if (has(sh.itemName, sh.backdropName, sh.fileName)) out.push({key:'s'+sh.key, kind:'Saved photo', title:sh.itemName || sh.fileName || 'Photo', detail:sh.backdropName || 'Saved Gallery', go:()=>onGoto('gallery')}); });
     const fabrics = readOverviewStore('wp_prepared_fabrics', []);
     (Array.isArray(fabrics) ? fabrics : []).forEach(f => { if (has(f.name, f.fileName, f.material, f.tags, f.category)) out.push({key:'f'+f.id, kind:'Fabric', title:f.name || f.fileName || 'Fabric', detail:f.material || 'Compress', go:()=>onGoto('fabric-prep', null, f.id)}); });
     const listings = readOverviewStore('wp_rts_listings', []);
@@ -64,7 +54,7 @@ const GlobalSearch = ({onGoto}) => {
   const pick = (r) => { setOpen(false); setQ(''); r.go(); };
   return <div className="search wp-search" ref={boxRef}>
     <Icon name="search" className="ico-sm" style={{color:'var(--muted)'}}/>
-    <input value={q} placeholder="Search presets, photos, fabrics…" aria-label="Search the studio"
+    <input value={q} placeholder="Search fabrics, RTS pads…" aria-label="Search the studio"
       onChange={e=>{setQ(e.target.value); setOpen(true);}} onFocus={()=>setOpen(true)}
       onKeyDown={e=>{ if(e.key==='Escape'){setOpen(false); e.currentTarget.blur();} if(e.key==='Enter'&&results[0]) pick(results[0]); }}/>
     {open && term && <div className="wp-search-pop" role="listbox">
@@ -77,25 +67,22 @@ const GlobalSearch = ({onGoto}) => {
 const Overview = ({onGoto}) => {
   const [data, setData] = React.useState(() => ({
     fabrics:readOverviewStore('wp_prepared_fabrics', []),
-    shots:readSavedShots(),
     listings:readOverviewStore('wp_rts_listings', []),
-    production:readOverviewStore('wp_production_summary', {total:0,cutoutsDone:0,processing:0,errored:0,withResults:0}),
+    production:readOverviewStore('wp_production_summary', {total:0,cutoutsDone:0,processing:0,errored:0}),
   }));
   const refresh = React.useCallback(() => setData({
     fabrics:readOverviewStore('wp_prepared_fabrics', []),
-    shots:readSavedShots(),
     listings:readOverviewStore('wp_rts_listings', []),
-    production:readOverviewStore('wp_production_summary', {total:0,cutoutsDone:0,processing:0,errored:0,withResults:0}),
+    production:readOverviewStore('wp_production_summary', {total:0,cutoutsDone:0,processing:0,errored:0}),
   }), []);
   React.useEffect(() => {
     refresh();
-    const events = ['wp-overview-updated','wp-saved-gallery-updated','wp-rts-listings-updated','wp-fabrics-updated','storage'];
+    const events = ['wp-overview-updated','wp-rts-listings-updated','wp-fabrics-updated','storage'];
     events.forEach(name => window.addEventListener(name, refresh));
     return () => events.forEach(name => window.removeEventListener(name, refresh));
   }, [refresh]);
 
   const fabrics = Array.isArray(data.fabrics) ? data.fabrics : [];
-  const shots = Array.isArray(data.shots) ? data.shots : [];
   const listings = Array.isArray(data.listings) ? data.listings : [];
   const readyFabrics = fabrics.filter(f => f.status === 'ready' || !!f.compressedUrl);
   const activeFabrics = fabrics.filter(f => f.status === 'compressing' || f.status === 'analyzing');
@@ -103,29 +90,27 @@ const Overview = ({onGoto}) => {
   const awaitingRts = readyFabrics.filter(f => !fabricIdsWithListings.has(f.id));
   const production = data.production || {};
   const needsAttention = Number(production.errored || 0) + activeFabrics.length;
-  const recentShots = shots.slice(0, 4);
   const activities = [
     ...listings.slice(0, 3).map(item => ({key:`listing-${item.id}`, icon:'tag', title:`RTS pad created · ${item.title || item.fabricName || 'Untitled pad'}`, detail:item.fabricName || 'Saved fabric', date:overviewDate(item.createdAt)})),
     ...fabrics.slice(0, 3).map(item => ({key:`fabric-${item.id}`, icon:'scissors', title:`Fabric ready · ${item.name || item.fileName || 'Untitled fabric'}`, detail:item.material || 'Prepared fabric', date:overviewDate(item.createdAt)})),
-    ...shots.slice(0, 3).map(item => ({key:`shot-${item.key}`, icon:'photo', title:`Shot saved · ${item.itemName || 'Product photo'}`, detail:item.backdropName || 'Studio result', date:item.savedAt || 'Recently'})),
   ].slice(0, 5);
 
   return <div className="overview-page">
     <div className="page-heading overview-heading">
       <div><div className="eyebrow"><Icon name="home" className="ico-sm"/> Studio · Overview</div><h1 className="serif">{greetingFor(new Date().getHours())}, Nilam.</h1><p className="muted">A live view of what is ready, what needs attention, and where to continue your Wonder Pads workflow.</p></div>
-      <div className="row overview-actions"><button type="button" className="btn btn-blush" onClick={()=>onGoto('generator')}><Icon name="sparkles" className="ico-sm"/> Add product photos</button><button type="button" className="btn btn-ghost" onClick={()=>onGoto('fabric-prep')}><Icon name="scissors" className="ico-sm"/> Compress & Rename</button></div>
+      <div className="row overview-actions"><button type="button" className="btn btn-blush" onClick={()=>onGoto('generator')}><Icon name="sparkles" className="ico-sm"/> Remove backgrounds</button><button type="button" className="btn btn-ghost" onClick={()=>onGoto('fabric-prep')}><Icon name="scissors" className="ico-sm"/> Compress & Rename</button></div>
     </div>
 
     <div className="overview-stat-grid">
-      <button type="button" className="overview-stat-card" onClick={()=>onGoto('gallery')}><span className="overview-stat-label">Photos saved</span><strong>{shots.length}</strong><span className="overview-stat-detail">Finalized studio results <Icon name="photo" className="ico-sm"/></span></button>
+      <button type="button" className="overview-stat-card" onClick={()=>onGoto('generator')}><span className="overview-stat-label">Cutouts ready</span><strong>{Number(production.cutoutsDone || 0)}</strong><span className="overview-stat-detail">{Number(production.processing || 0) ? `${production.processing} removing now` : 'In BG Remove right now'} <Icon name="scissors" className="ico-sm"/></span></button>
       <button type="button" className="overview-stat-card" onClick={()=>onGoto('fabric-prep')}><span className="overview-stat-label">Fabrics ready</span><strong>{readyFabrics.length}</strong><span className="overview-stat-detail">{activeFabrics.length ? `${activeFabrics.length} preparing` : 'Ready for shop naming'} <Icon name="scissors" className="ico-sm"/></span></button>
       <button type="button" className="overview-stat-card" onClick={()=>onGoto('fabric-prep')}><span className="overview-stat-label">RTS pads created</span><strong>{listings.length}</strong><span className="overview-stat-detail">Create from a saved fabric <Icon name="tag" className="ico-sm"/></span></button>
       <button type="button" className={'overview-stat-card'+(needsAttention ? ' attention' : '')} onClick={()=>onGoto(needsAttention ? 'generator' : 'fabric-prep')}><span className="overview-stat-label">Needs attention</span><strong>{needsAttention}</strong><span className="overview-stat-detail">{needsAttention ? 'Processing or failed items' : 'Everything is in good shape'} <Icon name={needsAttention ? 'refresh' : 'check'} className="ico-sm"/></span></button>
     </div>
 
     <section className="overview-continue card card-pad">
-      <div><div className="eyebrow"><Icon name="sparkles" className="ico-sm"/> Continue your workflow</div><div className="serif overview-continue-title">{awaitingRts.length ? `Finish ${awaitingRts[0].name || 'your next fabric'} as an RTS pad.` : readyFabrics.length ? 'Your fabric library is ready for the next listing.' : shots.length ? 'Your saved studio work is ready to revisit.' : 'Start with your first product photo or fabric.'}</div><p className="muted small">{awaitingRts.length ? 'The saved fabric name and preview will already be waiting in the Create RTS Pad tab.' : readyFabrics.length ? 'Open Compress & Rename to edit a fabric, create a ready-made pad, or prepare another print.' : shots.length ? 'Review your finalized photos and create a collage from the Production Generator.' : 'The Overview will update as soon as you upload and save work.'}</p></div>
-      <button type="button" className="btn btn-primary" onClick={()=>onGoto(awaitingRts.length || readyFabrics.length ? 'fabric-prep' : shots.length ? 'gallery' : 'generator')}>{awaitingRts.length ? 'Create RTS pad' : readyFabrics.length ? 'Open Compress & Rename' : shots.length ? 'Open Saved Gallery' : 'Start creating'} <Icon name="chevronRight" className="ico-sm"/></button>
+      <div><div className="eyebrow"><Icon name="sparkles" className="ico-sm"/> Continue your workflow</div><div className="serif overview-continue-title">{awaitingRts.length ? `Finish ${awaitingRts[0].name || 'your next fabric'} as an RTS pad.` : readyFabrics.length ? 'Your fabric library is ready for the next listing.' : 'Start with your first product photo or fabric.'}</div><p className="muted small">{awaitingRts.length ? 'The saved fabric name and preview will already be waiting in the Create RTS Pad tab.' : readyFabrics.length ? 'Open Compress & Rename to edit a fabric, create a ready-made pad, or prepare another print.' : 'The Overview will update as soon as you upload and save work.'}</p></div>
+      <button type="button" className="btn btn-primary" onClick={()=>onGoto(awaitingRts.length || readyFabrics.length ? 'fabric-prep' : 'generator')}>{awaitingRts.length ? 'Create RTS pad' : readyFabrics.length ? 'Open Compress & Rename' : 'Start creating'} <Icon name="chevronRight" className="ico-sm"/></button>
     </section>
 
     <div className="overview-two-col">
@@ -133,7 +118,6 @@ const Overview = ({onGoto}) => {
       <section className="card card-pad overview-panel"><div className="row between"><div><div className="serif overview-panel-title">Fabric-to-RTS queue</div><div className="muted small">Prepared fabrics that do not have a pad yet.</div></div><span className="pill">{awaitingRts.length} waiting</span></div>{awaitingRts.length ? <div className="overview-queue-list">{awaitingRts.slice(0,4).map(item=><div className="overview-queue-item" key={item.id}><div className="overview-fabric-thumb">{item.compressedUrl ? <img src={item.compressedUrl} alt=""/> : <Icon name="photo" className="ico-sm"/>}</div><div className="overview-queue-copy"><strong>{item.name || item.fileName || 'Untitled fabric'}</strong><span>{item.material || 'Prepared fabric'} · {item.category || 'Unsorted'}</span></div><button type="button" className="btn btn-blush" onClick={()=>onGoto('fabric-prep',null,item.id)}>Create RTS Pad</button></div>)}</div> : <div className="overview-empty-inline"><Icon name="tag" className="ico-lg"/><span>All ready fabrics have an RTS pad, or none are prepared yet.</span></div>}</section>
     </div>
 
-    <section className="card card-pad overview-panel"><div className="row between"><div><div className="serif overview-panel-title">Recent Saved Gallery</div><div className="muted small">Your latest finished product photos and compositions.</div></div><button type="button" className="btn btn-ghost" onClick={()=>onGoto('gallery')}>View gallery <Icon name="chevronRight" className="ico-sm"/></button></div>{recentShots.length ? <div className="overview-shot-strip">{recentShots.map(shot=><button type="button" className="overview-shot" key={shot.key} onClick={()=>onGoto('gallery')}><img src={shot.src} alt={shot.itemName || 'Saved shot'}/><span>{shot.itemName || 'Saved product photo'}</span></button>)}</div> : <div className="overview-empty-inline overview-gallery-empty"><Icon name="photo" className="ico-lg"/><span>No saved photos yet. Refine a product photo and choose Save changes to build this gallery.</span><button type="button" className="btn btn-blush" onClick={()=>onGoto('generator')}>Open Production Generator</button></div>}</section>
   </div>;
 };
 
@@ -157,104 +141,9 @@ const PatternJoiner = ({parts,onClose}) => {
   </div></div>;
 };
 
-const SavedGallery = ({onGoto}) => {
-  const [shots, setShots] = React.useState(() => readSavedShots());
-  const [patternParts, setPatternParts] = React.useState(() => { try { const v=JSON.parse(localStorage.getItem('wp-silhouette-parts-v1')||'[]'); return Array.isArray(v)?v:[]; } catch (_) { return []; } });
-  const [joiningPatterns, setJoiningPatterns] = React.useState(false);
-
-  React.useEffect(() => {
-    const sync = () => setShots(readSavedShots());
-    window.addEventListener('wp-saved-gallery-updated', sync);
-    window.addEventListener('storage', sync);
-    const syncParts = () => { try { const v=JSON.parse(localStorage.getItem('wp-silhouette-parts-v1')||'[]'); setPatternParts(Array.isArray(v)?v:[]); } catch (_) {} };
-    window.addEventListener('wp-silhouette-parts-updated', syncParts);
-    return () => {
-      window.removeEventListener('wp-saved-gallery-updated', sync);
-      window.removeEventListener('storage', sync);
-      window.removeEventListener('wp-silhouette-parts-updated', syncParts);
-    };
-  }, []);
-
-  const downloadShot = async (shot) => {
-    if (!shot) return;
-    const filename = shot.fileName || 'wonder-pads-studio-shot.png';
-    try {
-      const blob = await window.WPGallery.fullBlob(shot);
-      const file = new File([blob], filename, {type:blob.type || 'image/png'});
-      if (navigator.share && navigator.canShare && navigator.canShare({files:[file]})) {
-        await navigator.share({files:[file], title:'Wonder Pads Studio', text:'Saved from Wonder Pads Studio'});
-        return;
-      }
-      const objectUrl = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = objectUrl;
-      anchor.download = filename;
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
-    } catch (_) {
-      try { window.open(shot.src, '_blank', 'noopener,noreferrer'); } catch (error) {}
-    }
-  };
-  const [galleryNote, setGalleryNote] = React.useState('');
-
-  const removeShot = async (key) => {
-    try { await window.WPGallery.remove(key); } catch (e) { setGalleryNote(e.message || 'Could not remove this picture.'); }
-  };
-
-  const clearAll = async () => {
-    try { await window.WPGallery.clear(); } catch (e) { setGalleryNote(e.message || 'Could not clear the gallery.'); }
-  };
-
-  return <><div className="saved-gallery-page">
-    <div className="page-heading saved-gallery-page-heading">
-      <div>
-        <div className="eyebrow"><Icon name="photo" className="ico-sm"/> Library · Saved Gallery</div>
-        <h1 className="serif">Your finished studio work.</h1>
-        <p className="muted">Finalized product photos saved from Refine, ready to download or revisit from one calm library.</p>
-      </div>
-      <div className="row saved-gallery-page-actions">
-        {patternParts.length >= 2 && <button type="button" className="btn btn-blush" onClick={() => setJoiningPatterns(true)}><Icon name="layers" className="ico-sm"/> Join {patternParts.length} pattern parts</button>}
-        <button type="button" className="btn btn-ghost" onClick={() => onGoto('generator')}><Icon name="sparkles" className="ico-sm"/> Open Production Generator</button>
-        {shots.length > 0 && <button type="button" className="btn btn-ghost" onClick={clearAll}><Icon name="trash" className="ico-sm"/> Clear gallery</button>}
-      </div>
-    </div>
-
-    <section className="card card-pad saved-gallery-page-card">
-      <div className="row between saved-gallery-head">
-        <div>
-          <div className="serif" style={{fontSize:22}}>Saved Gallery</div>
-          <div className="saved-gallery-note">Your final PNGs and polished studio compositions live here.</div>
-        </div>
-        <span className="pill pill-sage"><Icon name="check" className="ico-sm"/> {shots.length} saved</span>
-      </div>
-      {galleryNote && <div role="status" style={{margin:'0 0 12px', padding:'10px 14px', borderRadius:12, background:'var(--blush-soft)', border:'1px solid rgba(196,122,184,.3)', fontSize:12.5}}>{galleryNote}</div>}
-      {!shots.length ? <div className="saved-gallery-empty">
-        <Icon name="photo" className="ico-lg"/>
-        <div className="serif" style={{fontSize:20}}>Nothing saved yet</div>
-        <div className="muted small">Refine a product photo, then choose Save changes to place it here.</div>
-        <button type="button" className="btn btn-blush" onClick={() => onGoto('generator')}><Icon name="sparkles" className="ico-sm"/> Go to Production Generator</button>
-      </div> : <div className="saved-gallery-grid">
-        {shots.map(shot => <div className="saved-shot-card" key={shot.key}>
-          <div className="saved-shot-preview"><img src={shot.src} alt={`${shot.itemName || 'Saved shot'} · ${shot.backdropName || 'Studio shot'}`} /><span className="saved-shot-badge"><Icon name="check" className="ico-sm"/> Saved</span></div>
-          <div className="saved-shot-meta">
-            <div className="saved-shot-name">{shot.itemName || 'Saved product photo'}</div>
-            <div className="saved-shot-details">{shot.backdropName || 'Studio shot'} · {shot.ratio || '1:1'} · {shot.savedAt || 'Saved'}</div>
-            <div className="saved-shot-actions">
-              <button type="button" className="btn btn-blush" onClick={() => downloadShot(shot)}><Icon name="download" className="ico-sm"/> Save to phone</button>
-              <button type="button" className="btn btn-ghost" onClick={() => removeShot(shot.key)}><Icon name="trash" className="ico-sm"/> Remove</button>
-            </div>
-          </div>
-        </div>)}
-      </div>}
-    </section>
-  </div>{joiningPatterns && <PatternJoiner parts={patternParts} onClose={() => setJoiningPatterns(false)} />}</>;
-};
-
 const App = () => {
   const storedScreen = localStorage.getItem('wp_screen') || 'home';
-  const initial = storedScreen === 'rts' ? 'home' : storedScreen;
+  const initial = ['rts','gallery','builder'].includes(storedScreen) ? 'home' : storedScreen;
   const [screen, setScreen] = React.useState(initial);
   const [handoffPresetId, setHandoffPresetId] = React.useState(null);
   const [handoffFabricId, setHandoffFabricId] = React.useState(null);
@@ -262,6 +151,17 @@ const App = () => {
   const counts = useStudioCounts();
   const [storageWarning, setStorageWarning] = React.useState('');
   const [moreOpen, setMoreOpen] = React.useState(false);
+  // "Join pattern parts" (Silhouette) used to live on the Saved Gallery page. It now opens from the menu
+  // whenever two or more pattern parts have been saved in Silhouette Studio.
+  const readPatternParts = () => { try { const v=JSON.parse(localStorage.getItem('wp-silhouette-parts-v1')||'[]'); return Array.isArray(v)?v:[]; } catch (_) { return []; } };
+  const [patternParts, setPatternParts] = React.useState(readPatternParts);
+  const [joiningPatterns, setJoiningPatterns] = React.useState(false);
+  React.useEffect(() => {
+    const sync = () => setPatternParts(readPatternParts());
+    window.addEventListener('wp-silhouette-parts-updated', sync);
+    window.addEventListener('storage', sync);
+    return () => { window.removeEventListener('wp-silhouette-parts-updated', sync); window.removeEventListener('storage', sync); };
+  }, []);
   React.useEffect(() => {
     const on = (e) => setStorageWarning(String(e.detail || 'Storage on this device is full.'));
     window.addEventListener('wp-storage-warning', on);
@@ -305,24 +205,20 @@ const App = () => {
   const nav = [
     { grp:'Navigate', items:[
       { id:'home', name:'Overview', icon:'home' },
-      { id:'gallery', name:'Saved Gallery', icon:'photo' },
     ]},
     { grp:'Workstations', items:[
-      { id:'builder', name:'Presets', icon:'template' },
-      { id:'generator', name:'Production', icon:'sparkles' },
+      { id:'generator', name:'BG Remove', icon:'sparkles' },
       { id:'fabric-prep', name:'Compress', icon:'scissors' },
       { id:'resize', name:'Resize', icon:'layout' },
       { id:'silhouette', name:'Silhouette Studio', icon:'template' },
     ]},
   ];
 
-  const screenLabel = screen === 'builder' ? 'Presets'
-    : screen === 'fabric-prep' ? 'Compress'
-    : screen === 'gallery' ? 'Saved Gallery'
+  const screenLabel = screen === 'fabric-prep' ? 'Compress'
     : screen === 'home' ? 'Overview'
     : screen === 'silhouette' ? 'Silhouette Studio'
     : screen === 'resize' ? 'Resize Studio'
-    : 'Production';
+    : 'BG Remove';
 
   return (
     <div className="app-bg" style={{minHeight:'100vh'}}>
@@ -350,9 +246,16 @@ const App = () => {
           </div>
         ))}
 
-        <div className="side-footer" role="button" tabIndex={0} style={{cursor:'pointer'}} onClick={()=>goto('gallery')} onKeyDown={e=>{if(e.key==='Enter')goto('gallery');}}>
+        {patternParts.length >= 2 && <div className="wp-nav-group">
+          <div className="nav-group-title">Patterns</div>
+          <div className="nav-item" role="button" tabIndex={0} onClick={()=>setJoiningPatterns(true)} onKeyDown={e=>{if(e.key==='Enter')setJoiningPatterns(true);}}>
+            <Icon name="layers" className="ico"/>
+            <span style={{flex:1}}>Join {patternParts.length} pattern parts</span>
+          </div>
+        </div>}
+
+        <div className="side-footer">
           <div className="t">Your studio so far</div>
-          <div style={{opacity:.9, fontSize:12}}>{counts.shots} photo{counts.shots===1?'':'s'} saved</div>
           <div style={{opacity:.85, fontSize:11.5}}>{counts.fabrics} fabric{counts.fabrics===1?'':'s'} · {counts.listings} RTS pad{counts.listings===1?'':'s'}</div>
         </div>
       </aside>
@@ -380,26 +283,26 @@ const App = () => {
 
         {storageWarning && <div className="wp-storage-banner" role="alert"><span>{storageWarning}</span><button type="button" onClick={()=>setStorageWarning('')} aria-label="Dismiss">×</button></div>}
         {screen==='home'     && <Overview onGoto={goto}/>} 
-        {screen==='builder'   && <PresetBuilder   onGoto={goto}/>} 
         {screen==='generator' && <ProductionGenerator initialPresetId={handoffPresetId} onGoto={goto}/>} 
         {screen==='fabric-prep' && <FabricPrep onGoto={goto} initialFabricId={handoffFabricId}/>} 
         {screen==='silhouette' && window.SilhouetteStudioPage && React.createElement(window.SilhouetteStudioPage,{item:handoffSilhouette,onGoto:goto})} 
         {screen==='resize' && window.ResizeStudioPage && React.createElement(window.ResizeStudioPage)} 
-        {screen==='gallery' && <SavedGallery onGoto={goto}/>} 
       </main>
 
       <nav className="wp-tabbar" aria-label="Main menu">
-        {[['home','Home','home'],['gallery','Gallery','photo'],['generator','Production','sparkles'],['fabric-prep','Compress','scissors']].map(([id,label,icon]) =>
+        {[['home','Home','home'],['generator','BG Remove','sparkles'],['fabric-prep','Compress','scissors']].map(([id,label,icon]) =>
           <button type="button" key={id} className={screen===id?'active':''} onClick={()=>goto(id)}><Icon name={icon} className="ico"/><span>{label}</span></button>)}
-        <button type="button" className={['builder','resize','silhouette'].includes(screen)||moreOpen?'active':''} onClick={()=>setMoreOpen(o=>!o)} aria-expanded={moreOpen}><Icon name="grid" className="ico"/><span>More</span></button>
+        <button type="button" className={['resize','silhouette'].includes(screen)||moreOpen?'active':''} onClick={()=>setMoreOpen(o=>!o)} aria-expanded={moreOpen}><Icon name="grid" className="ico"/><span>More</span></button>
       </nav>
       {moreOpen && <div className="wp-more-back" onClick={()=>setMoreOpen(false)}>
         <div className="wp-more-sheet" onClick={e=>e.stopPropagation()} role="menu">
-          {[['builder','Presets','template'],['resize','Resize Studio','layout'],['silhouette','Silhouette Studio','scissors']].map(([id,label,icon]) =>
+          {[['resize','Resize Studio','layout'],['silhouette','Silhouette Studio','scissors']].map(([id,label,icon]) =>
             <button type="button" key={id} className={screen===id?'active':''} onClick={()=>goto(id)}><Icon name={icon} className="ico"/><span>{label}</span></button>)}
+          {patternParts.length >= 2 && <button type="button" onClick={()=>{setMoreOpen(false);setJoiningPatterns(true);}}><Icon name="layers" className="ico"/><span>Join {patternParts.length} pattern parts</span></button>}
           {canInstall && <button type="button" onClick={()=>{setMoreOpen(false);promptInstall();}}><Icon name="download" className="ico"/><span>Install app</span></button>}
         </div>
       </div>}
+      {joiningPatterns && <PatternJoiner parts={patternParts} onClose={()=>setJoiningPatterns(false)} />}
     </div>
   );
 };
