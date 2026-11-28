@@ -202,28 +202,6 @@
   const extFromType = (t) => (t === 'image/png' ? 'png' : t === 'image/webp' ? 'webp' : 'jpg');
   const baseName = (name) => String(name || 'photo').replace(/\.[^.]+$/, '').replace(/[^\w\-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '') || 'photo';
 
-  // ---- Saved Gallery ----
-  // Puts a finished picture into the same Saved Gallery that Production uses. The full-size picture is
-  // kept in the browser's photo storage; the gallery list only holds a small preview of it.
-  // shots: [{ key, name, label, blob }]  -> returns how many were saved
-  async function saveToGallery(shots) {
-    const time = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    let saved = 0;
-    for (const sh of shots) {
-      const im = await createImageBitmap(sh.blob).catch(() => null);
-      const dims = im ? `${im.width}×${im.height}` : '';
-      if (im && im.close) im.close();
-      const ext = sh.blob.type === 'image/png' ? 'png' : sh.blob.type === 'image/webp' ? 'webp' : 'jpg';
-      await window.WPGallery.save({
-        key: sh.key, source: 'resize', itemId: sh.key, itemName: sh.name, resultIndex: 0,
-        backdropId: 'resize', backdropName: sh.label, ratio: dims,
-        fileName: `${baseName(sh.name)}-resize.${ext}`, savedAt: time,
-      }, sh.blob);
-      saved += 1;
-    }
-    return saved;
-  }
-
   function saveBlob(blob, filename) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -574,14 +552,6 @@
       saveBlob(blobRef.current, `wonder-pads-collage-${layout.id}-${ratioDef.id.replace(':', 'x')}.${extFromType(blobRef.current.type)}`);
     };
 
-    const saveCollageToGallery = async () => {
-      if (!blobRef.current) return;
-      try {
-        await saveToGallery([{ key: `resize-collage:${Date.now()}`, name: 'Resize collage', label: 'Collage', blob: blobRef.current }]);
-        setNotice({ text: 'Collage saved to your Saved Gallery.', err: false });
-      } catch (e) { setNotice({ text: e.message || 'Could not save to the gallery.', err: true }); }
-    };
-
     const pickedValid = picked.filter((id) => items.some((i) => i.id === id));
 
     return (
@@ -646,7 +616,6 @@
               <Icon name="sparkles" className="ico-sm"/> {busy ? 'Building…' : previewUrl ? 'Rebuild collage' : 'Build collage'}
             </button>
             <button type="button" className="btn btn-blush" disabled={!previewUrl || busy} onClick={download}><Icon name="download" className="ico-sm"/> Download collage</button>
-            <button type="button" className="btn btn-ghost" disabled={!previewUrl || busy} onClick={saveCollageToGallery}><Icon name="check" className="ico-sm"/> Save to gallery</button>
           </div>
           {notice.text && <div className={'rs-notice' + (notice.err ? ' err' : '')} role="status">{notice.text}</div>}
         </div>
@@ -750,7 +719,7 @@
       return added;
     };
 
-    // Photos sent over from the Production screen (background already removed) arrive here.
+    // Photos sent over from the BG Remove screen (background already removed) arrive here.
     useEffect(() => {
       const inbox = window.__wpResizeInbox;
       if (Array.isArray(inbox) && inbox.length) {
@@ -957,29 +926,6 @@
       setBusy(false);
     };
 
-    const galleryEntry = async (it) => {
-      const { blob } = await renderToBlob(it, isShaped(it) ? 'png' : 'jpeg', 0.95);
-      return { key: `resize:${it.id}:${it.ratioId || ""}:${it.quarterCorner || ""}`, name: it.name, label: isShaped(it) ? 'Resize · see-through' : 'Resize', blob };
-    };
-    const saveActiveToGallery = async () => {
-      if (!active || busy) return;
-      setBusy(true); say('Saving to gallery…');
-      try { await saveToGallery([await galleryEntry(active)]); say('Saved to your Saved Gallery.'); }
-      catch (e) { say(e.message || 'Could not save to the gallery.', true); }
-      setBusy(false);
-    };
-    const saveAllToGallery = async () => {
-      if (!items.length || busy) return;
-      setBusy(true); say('Saving to gallery…');
-      try {
-        const list = [];
-        for (const it of itemsRef.current) list.push(await galleryEntry(it));
-        const n = await saveToGallery(list);
-        say(`Saved ${n} photo${n === 1 ? '' : 's'} to your Saved Gallery.`);
-      } catch (e) { say(e.message || 'Could not save to the gallery.', true); }
-      setBusy(false);
-    };
-
     const canShare = typeof navigator !== 'undefined' && !!navigator.canShare && !!navigator.share;
     const shareAll = async () => {
       if (!items.length || busy) return;
@@ -1053,7 +999,7 @@
         {banner && view === 'resize' && (
           <div className="rs-banner" role="status">
             <div>
-              <strong>{banner.count} photo{banner.count === 1 ? '' : 's'} received from Production.</strong>
+              <strong>{banner.count} photo{banner.count === 1 ? '' : 's'} received from BG Remove.</strong>
               {banner.trimmed > 0 && <span> The empty see-through edges were trimmed so your product fills the shape.</span>}
             </div>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -1218,8 +1164,6 @@
 
             <div className="rs-actions">
               <button type="button" className="btn btn-primary" disabled={busy} onClick={downloadActive}><Icon name="download" className="ico-sm"/> Download this photo</button>
-              <button type="button" className="btn btn-blush" disabled={busy} onClick={saveActiveToGallery}><Icon name="check" className="ico-sm"/> Save to gallery</button>
-              {items.length > 1 && <button type="button" className="btn btn-ghost" disabled={busy} onClick={saveAllToGallery}><Icon name="check" className="ico-sm"/> Save all {items.length} to gallery</button>}
               {items.length > 1 && <button type="button" className="btn btn-blush" disabled={busy} onClick={downloadAll}><Icon name="download" className="ico-sm"/> Download all {items.length}</button>}
               {canShare && <button type="button" className="btn btn-ghost" disabled={busy} onClick={shareAll}><Icon name="save" className="ico-sm"/> Share / save to phone</button>}
             </div>
