@@ -329,6 +329,33 @@ const FabricPrep = ({onGoto, initialFabricId}) => {
     const anchor = document.createElement('a'); anchor.href = item.compressedUrl; anchor.download = `${fabricSlug(item.name || item.fileName)}.jpg`; anchor.click();
   };
   const downloadPrepared = () => items.filter(item => item.compressedUrl).forEach((item, index) => setTimeout(() => downloadItem(item), index * 180));
+  // Save to phone: opens the phone's share sheet (Save Image / Save to Photos / Files) with every chosen photo at once.
+  // On a computer, or if the share sheet isn't available, it falls back to normal downloads.
+  const saveToPhone = async (list) => {
+    const ready = list.filter(item => item.compressedUrl);
+    if (!ready.length) { setBatchNotice('Compress some photos first, then save them.'); return; }
+    try {
+      const used = new Set();
+      const files = [];
+      for (const item of ready) {
+        const blob = await (await fetch(item.compressedUrl)).blob();
+        const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+        let base = fabricSlug(item.name || item.fileName), name = `${base}.${ext}`, n = 2;
+        while (used.has(name)) { name = `${base}-${n}.${ext}`; n += 1; }
+        used.add(name);
+        files.push(new File([blob], name, { type: blob.type || 'image/jpeg' }));
+      }
+      if (navigator.share && navigator.canShare && navigator.canShare({ files })) {
+        await navigator.share({ files, title:'Wonder Pads Studio' });
+        setBatchNotice(files.length === 1 ? 'Choose Save Image in the share sheet to keep it in your Photos.' : `${files.length} photos sent to the share sheet — choose Save ${files.length} Images to keep them in your Photos.`);
+        return;
+      }
+    } catch (error) {
+      if (error && error.name === 'AbortError') { setBatchNotice('Save cancelled — nothing was saved.'); return; }
+    }
+    ready.forEach((item, index) => setTimeout(() => downloadItem(item), index * 180));
+    setBatchNotice(`${ready.length} photo${ready.length === 1 ? '' : 's'} saved as downloads (the phone share sheet isn't available here).`);
+  };
   const openFabricEditor = (item, tab='details') => {
     const next = {
       ...item,
@@ -462,7 +489,7 @@ const FabricPrep = ({onGoto, initialFabricId}) => {
   const compressedItems = items.filter(item => item.compressedUrl);
   const renderFabricCard = (item) => <article className="fabric-item-card" key={item.id}>
     <div className="fabric-item-preview">{item.compressedUrl ? <img src={item.compressedUrl} alt={item.name || item.fileName}/> : item.originalUrl ? <img src={item.originalUrl} alt={item.fileName}/> : <div className="fabric-item-wait"><span className="spinner"/></div>}<span className={'fabric-status '+item.status}>{item.status==='analyzing'?'Naming…':item.status==='compressing'?'Compressing…':item.status==='staged'?'Waiting':'Ready'}</span></div>
-    <div className="fabric-item-body">{item.error ? <div className="fabric-item-error">{item.error}</div> : <><div className="fabric-item-title">{item.name || (item.status==='staged' ? 'Waiting for compression' : 'Ready for naming')}</div><div className="fabric-item-file" title={item.fileName}>Source · {item.fileName}</div><div className="fabric-card-settings"><label><span>CATEGORY</span><select value={item.category || defaultCategory} onChange={event=>updateItem(item.id,{category:event.target.value,collection:event.target.value})}>{categoryOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label><label><span>MATERIAL</span><select value={item.material || material} onChange={event=>updateItem(item.id,{material:event.target.value})}>{materialOptions.map(option=><option key={option} value={option}>{option}</option>)}</select></label><label className="fabric-card-tags"><span>TAGS</span><input value={item.tags || ''} placeholder="floral, pink" onChange={event=>updateItem(item.id,{tags:event.target.value})}/></label><label className="fabric-card-stock"><input type="checkbox" checked={item.inStock !== false} onChange={event=>updateItem(item.id,{inStock:event.target.checked})}/><span>In stock</span></label></div>{item.compressedUrl && <div className="fabric-item-meta">{item.nameSource} · {formatFabricBytes(item.originalBytes)} → {formatFabricBytes(item.compressedBytes)} · {item.ratio}% smaller</div>}{item.namingNote && <div className="fabric-name-note">{item.namingNote} · using fallback name</div>}<div className="fabric-item-actions">{item.compressedUrl ? <><label className="fabric-manual-name"><span>FILE NAME</span><input value={item.name || ''} placeholder="Enter fabric file name" onChange={event=>updateItem(item.id,{name:event.target.value,nameSource:'Manual filename',status:'ready'})}/></label><div className="fabric-action-buttons"><button type="button" className="btn btn-ghost fabric-action-btn" title="Create RTS Pad" aria-label="Create RTS Pad" onClick={()=>openFabricEditor(item,'rts')}><Icon name="tag" className="ico-sm"/><span className="fabric-action-label">Create RTS Pad</span></button><button type="button" className="btn btn-ghost fabric-action-btn" title="Save JPG" aria-label="Save JPG" onClick={()=>downloadItem(item)}><Icon name="download" className="ico-sm"/><span className="fabric-action-label">Save JPG</span></button><button type="button" className="btn btn-ghost fabric-action-btn fabric-action-danger" title="Remove" aria-label="Remove" onClick={()=>removeItem(item.id)}><Icon name="trash" className="ico-sm"/><span className="fabric-action-label">Remove</span></button></div></> : <><span className="muted small">Waiting for Compress Batch</span><button type="button" className="btn btn-ghost fabric-action-btn fabric-action-danger" title="Remove" aria-label="Remove" onClick={()=>removeItem(item.id)}><Icon name="trash" className="ico-sm"/><span className="fabric-action-label">Remove</span></button></>}</div>{item.compressedUrl && <div className="fabric-rts-handoff"><Icon name="tag" className="ico-sm"/><span>RTS name: <strong>{item.name || 'Name this fabric first'}</strong></span></div>}</>}</div>
+    <div className="fabric-item-body">{item.error ? <div className="fabric-item-error">{item.error}</div> : <><div className="fabric-item-title">{item.name || (item.status==='staged' ? 'Waiting for compression' : 'Ready for naming')}</div><div className="fabric-item-file" title={item.fileName}>Source · {item.fileName}</div><div className="fabric-card-settings"><label><span>CATEGORY</span><select value={item.category || defaultCategory} onChange={event=>updateItem(item.id,{category:event.target.value,collection:event.target.value})}>{categoryOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label><label><span>MATERIAL</span><select value={item.material || material} onChange={event=>updateItem(item.id,{material:event.target.value})}>{materialOptions.map(option=><option key={option} value={option}>{option}</option>)}</select></label><label className="fabric-card-tags"><span>TAGS</span><input value={item.tags || ''} placeholder="floral, pink" onChange={event=>updateItem(item.id,{tags:event.target.value})}/></label><label className="fabric-card-stock"><input type="checkbox" checked={item.inStock !== false} onChange={event=>updateItem(item.id,{inStock:event.target.checked})}/><span>In stock</span></label></div>{item.compressedUrl && <div className="fabric-item-meta">{item.nameSource} · {formatFabricBytes(item.originalBytes)} → {formatFabricBytes(item.compressedBytes)} · {item.ratio}% smaller</div>}{item.namingNote && <div className="fabric-name-note">{item.namingNote} · using fallback name</div>}<div className="fabric-item-actions">{item.compressedUrl ? <><label className="fabric-manual-name"><span>FILE NAME</span><input value={item.name || ''} placeholder="Enter fabric file name" onChange={event=>updateItem(item.id,{name:event.target.value,nameSource:'Manual filename',status:'ready'})}/></label><div className="fabric-action-buttons"><button type="button" className="btn btn-ghost fabric-action-btn" title="Create RTS Pad" aria-label="Create RTS Pad" onClick={()=>openFabricEditor(item,'rts')}><Icon name="tag" className="ico-sm"/><span className="fabric-action-label">Create RTS Pad</span></button><button type="button" className="btn btn-ghost fabric-action-btn" title="Save to phone" aria-label="Save to phone" onClick={()=>saveToPhone([item])}><Icon name="download" className="ico-sm"/><span className="fabric-action-label">Save to phone</span></button><button type="button" className="btn btn-ghost fabric-action-btn fabric-action-danger" title="Remove" aria-label="Remove" onClick={()=>removeItem(item.id)}><Icon name="trash" className="ico-sm"/><span className="fabric-action-label">Remove</span></button></div></> : <><span className="muted small">Waiting for Compress Batch</span><button type="button" className="btn btn-ghost fabric-action-btn fabric-action-danger" title="Remove" aria-label="Remove" onClick={()=>removeItem(item.id)}><Icon name="trash" className="ico-sm"/><span className="fabric-action-label">Remove</span></button></>}</div>{item.compressedUrl && <div className="fabric-rts-handoff"><Icon name="tag" className="ico-sm"/><span>RTS name: <strong>{item.name || 'Name this fabric first'}</strong></span></div>}</>}</div>
   </article>;
 
   return (
@@ -475,7 +502,7 @@ const FabricPrep = ({onGoto, initialFabricId}) => {
         </div>
         <div className="row fabric-prep-heading-actions">
           <button type="button" className="btn btn-ghost" onClick={() => inputRef.current?.click()}><Icon name="upload" className="ico-sm"/> Add fabrics</button>
-          <button type="button" className="btn btn-primary" disabled={!stats.ready} onClick={downloadPrepared}><Icon name="download" className="ico-sm"/> Save prepared</button>
+          <button type="button" className="btn btn-primary" disabled={!stats.ready} onClick={()=>saveToPhone(items)}><Icon name="download" className="ico-sm"/> Save all to phone</button>
         </div>
       </div>
 
