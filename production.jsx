@@ -1,3 +1,44 @@
+const makeStudioZip = (files) => {
+  const encoder = new TextEncoder();
+  const crcTable = makeStudioZip.crcTable || (makeStudioZip.crcTable = Array.from({ length:256 }, (_, value) => {
+    let crc = value;
+    for (let bit = 0; bit < 8; bit += 1) crc = (crc & 1) ? (0xEDB88320 ^ (crc >>> 1)) : (crc >>> 1);
+    return crc >>> 0;
+  }));
+  const crc32 = (bytes) => {
+    let crc = 0xFFFFFFFF;
+    for (const byte of bytes) crc = crcTable[(crc ^ byte) & 0xFF] ^ (crc >>> 8);
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  };
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  for (const file of files) {
+    const name = encoder.encode(file.name);
+    const bytes = file.bytes;
+    const crc = crc32(bytes);
+    const local = new Uint8Array(30 + name.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034B50, true); lv.setUint16(4, 20, true); lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true); lv.setUint32(14, crc, true); lv.setUint32(18, bytes.length, true); lv.setUint32(22, bytes.length, true); lv.setUint16(26, name.length, true);
+    local.set(name, 30);
+    localParts.push(local, bytes);
+
+    const central = new Uint8Array(46 + name.length);
+    const cv = new DataView(central.buffer);
+    cv.setUint32(0, 0x02014B50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true); cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true); cv.setUint32(16, crc, true); cv.setUint32(20, bytes.length, true); cv.setUint32(24, bytes.length, true); cv.setUint16(28, name.length, true); cv.setUint32(42, offset, true);
+    central.set(name, 46);
+    centralParts.push(central);
+    offset += local.length + bytes.length;
+  }
+  const centralSize = centralParts.reduce((total, part) => total + part.length, 0);
+  const end = new Uint8Array(22);
+  const ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054B50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true); ev.setUint32(12, centralSize, true); ev.setUint32(16, offset, true);
+  return new Blob([...localParts, ...centralParts, end], { type:'application/zip' });
+};
+
 // SCREEN 2 — BG Remove (bulk background removal)
 // Upload up to 50 product photos. Background removal runs automatically, one after another.
 // Each finished cutout can be saved as a transparent PNG, cleaned up in the cutout editor,
@@ -230,47 +271,6 @@ const ProductionGenerator = ({ onGoto }) => {
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
   };
 
-  const makeZipBlob = (files) => {
-    const encoder = new TextEncoder();
-    const crcTable = makeZipBlob.crcTable || (makeZipBlob.crcTable = Array.from({ length:256 }, (_, value) => {
-      let crc = value;
-      for (let bit = 0; bit < 8; bit += 1) crc = (crc & 1) ? (0xEDB88320 ^ (crc >>> 1)) : (crc >>> 1);
-      return crc >>> 0;
-    }));
-    const crc32 = (bytes) => {
-      let crc = 0xFFFFFFFF;
-      for (const byte of bytes) crc = crcTable[(crc ^ byte) & 0xFF] ^ (crc >>> 8);
-      return (crc ^ 0xFFFFFFFF) >>> 0;
-    };
-    const localParts = [];
-    const centralParts = [];
-    let offset = 0;
-    for (const file of files) {
-      const name = encoder.encode(file.name);
-      const bytes = file.bytes;
-      const crc = crc32(bytes);
-      const local = new Uint8Array(30 + name.length);
-      const lv = new DataView(local.buffer);
-      lv.setUint32(0, 0x04034B50, true); lv.setUint16(4, 20, true); lv.setUint16(6, 0x0800, true);
-      lv.setUint16(8, 0, true); lv.setUint32(14, crc, true); lv.setUint32(18, bytes.length, true); lv.setUint32(22, bytes.length, true); lv.setUint16(26, name.length, true);
-      local.set(name, 30);
-      localParts.push(local, bytes);
-
-      const central = new Uint8Array(46 + name.length);
-      const cv = new DataView(central.buffer);
-      cv.setUint32(0, 0x02014B50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true); cv.setUint16(8, 0x0800, true);
-      cv.setUint16(10, 0, true); cv.setUint32(16, crc, true); cv.setUint32(20, bytes.length, true); cv.setUint32(24, bytes.length, true); cv.setUint16(28, name.length, true); cv.setUint32(42, offset, true);
-      central.set(name, 46);
-      centralParts.push(central);
-      offset += local.length + bytes.length;
-    }
-    const centralSize = centralParts.reduce((total, part) => total + part.length, 0);
-    const end = new Uint8Array(22);
-    const ev = new DataView(end.buffer);
-    ev.setUint32(0, 0x06054B50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true); ev.setUint32(12, centralSize, true); ev.setUint32(16, offset, true);
-    return new Blob([...localParts, ...centralParts, end], { type:'application/zip' });
-  };
-
   const downloadBlob = (blob, filename) => {
     const url = URL.createObjectURL(blob);
     try { downloadOne(url, filename); }
@@ -350,7 +350,7 @@ const ProductionGenerator = ({ onGoto }) => {
         window.setTimeout(() => URL.revokeObjectURL(url), 60000);
         flashNotice('Saved 1 transparent PNG');
       } else {
-        const zip = makeZipBlob(files);
+        const zip = makeStudioZip(files);
         const url = URL.createObjectURL(zip);
         downloadOne(url, `wonder-pads-cutouts-${new Date().toISOString().slice(0, 10)}.zip`);
         window.setTimeout(() => URL.revokeObjectURL(url), 60000);

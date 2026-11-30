@@ -314,6 +314,12 @@
   .fabric-prep-stats strong{ display:block; margin-top:3px; color:var(--ink); font-size:17px; }
   .fabric-setting-block{ margin-top:16px; padding-top:14px; border-top:1px solid rgba(196,122,184,.16); }
   .fabric-settings-tabs{ display:flex; gap:4px; overflow-x:auto; margin:15px -4px 0; padding:4px; border-radius:12px; background:#FCEEF7; scrollbar-width:none; }
+  .compress-mode-switch.fabric-settings-tabs{ width:max-content; margin:18px 28px 0; }
+  .compress-mode-switch button{ min-width:74px; }
+  .compress-workspace .fabric-prep-page{ padding-top:14px; }
+  .photo-compress-actions{ flex-wrap:wrap; gap:6px; margin-top:10px; }
+  .fabric-item-body .photo-compress-actions .btn{ padding:6px 10px; font-size:11px; }
+  @media(max-width:720px){ .compress-mode-switch.fabric-settings-tabs{ margin-left:12px; margin-right:12px; } }
   .fabric-settings-tabs::-webkit-scrollbar{ display:none; }
   .fabric-settings-tabs button{ flex:1 0 auto; min-height:34px; padding:7px 10px; border:0; border-radius:9px; background:transparent; color:var(--muted); font-size:10.5px; font-weight:700; white-space:nowrap; cursor:pointer; }
   .fabric-settings-tabs button.active{ background:#fff; color:var(--rose-dark); box-shadow:0 2px 8px rgba(106,51,83,.1); }
@@ -979,7 +985,7 @@
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-            navigator.serviceWorker.register('sw.js?v=123-workstations', { updateViaCache: 'none' })
+            navigator.serviceWorker.register('sw.js?v=124-photo-compress', { updateViaCache: 'none' })
 .then(reg => {
         // If a new SW is waiting, activate it immediately
         if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
@@ -1019,8 +1025,8 @@
 <link rel="stylesheet" href="silhouette-studio.css?v=123-workstations"/>
 <script src="silhouette-engine.js?v=89-box-saved-crops"></script>
 <script type="text/babel" src="silhouette-studio.jsx?v=123-workstations"></script>
-<script type="text/babel" src="production.jsx?v=123-workstations"></script>
-<script type="text/babel" src="fabric-prep.jsx?v=123-workstations"></script>
+<script type="text/babel" src="production.jsx?v=124-photo-compress"></script>
+<script type="text/babel" src="fabric-prep.jsx?v=124-photo-compress"></script>
 <script type="text/babel" src="resize-studio.jsx?v=123-workstations"></script>
 <script type="text/babel" src="app.jsx?v=123-workstations"></script>
 <style>

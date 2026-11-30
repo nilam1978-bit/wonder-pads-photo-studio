@@ -65,7 +65,7 @@ const formatFabricBytes = (bytes) => {
   return `${(bytes / Math.pow(1024,index)).toFixed(index ? 1 : 0)} ${units[index]}`;
 };
 
-const compressFabricImage = (file, options) => new Promise((resolve, reject) => {
+const compressPhotoImage = (file, options, { type = 'image/jpeg', includeDataUrl = true } = {}) => new Promise((resolve, reject) => {
   const reader = new FileReader();
   reader.onerror = () => reject(new Error('Could not read this image.'));
   reader.onload = () => {
@@ -81,14 +81,17 @@ const compressFabricImage = (file, options) => new Promise((resolve, reject) => 
       canvas.width = width; canvas.height = height;
       const ctx = canvas.getContext('2d');
       if (!ctx) { reject(new Error('Canvas compression is unavailable.')); return; }
-      ctx.fillStyle = '#fff'; ctx.fillRect(0,0,width,height);
+      if (type === 'image/jpeg') {
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, width, height);
+      }
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(image,0,0,width,height);
       canvas.toBlob((blob) => {
         if (!blob) { reject(new Error('Could not create a compressed image.')); return; }
-        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        const dataUrl = includeDataUrl ? canvas.toDataURL(type, quality) : '';
         resolve({ dataUrl, blob, width, height, originalBytes:file.size, compressedBytes:blob.size, ratio:file.size ? Math.max(0, Math.round((1 - blob.size / file.size) * 100)) : 0 });
-      }, 'image/jpeg', quality);
+      }, type, quality);
     };
     image.src = reader.result;
   };
@@ -129,7 +132,7 @@ const namingErrorLabel = (error) => {
   return `Gemini unavailable — ${message.slice(0,90)}`;
 };
 
-const FabricPrep = ({onGoto, initialFabricId}) => {
+const FabricWorkflow = ({onGoto, initialFabricId}) => {
   const [items, setItems] = React.useState(() => readFabricList('wp_prepared_fabrics', []).map(it => ({...it, originalUrl:''})));
   // thumbs: id -> {thumb, srcLen}. fullIds: ids whose full-size photo is safely in browser photo storage.
   const thumbsRef = React.useRef(new Map());
@@ -288,7 +291,7 @@ const FabricPrep = ({onGoto, initialFabricId}) => {
           const dataUrl = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload=()=>resolve(String(reader.result || '')); reader.onerror=()=>reject(new Error('Could not read this image.')); reader.readAsDataURL(item.file); });
           updateItem(item.id, {compressedUrl:dataUrl, compressedBytes:item.originalBytes, width:0, height:0, ratio:0, status:'compressed', nameSource:'Waiting for naming'});
         } else {
-          const compressed = await compressFabricImage(item.file, compression);
+          const compressed = await compressPhotoImage(item.file, compression);
           updateItem(item.id, {compressedUrl:compressed.dataUrl, compressedBytes:compressed.compressedBytes, width:compressed.width, height:compressed.height, ratio:compressed.ratio, status:'compressed', preset:compression.label, nameSource:'Waiting for naming'});
         }
       } catch (error) { updateItem(item.id, {status:'error', error:error.message || 'Unable to compress this image.'}); }
@@ -595,6 +598,203 @@ const FabricPrep = ({onGoto, initialFabricId}) => {
           </div>}
         </div>
       </div>}
+    </div>
+  );
+};
+
+
+const PhotoCompression = () => {
+  const [items, setItems] = React.useState([]);
+  const [preset, setPreset] = React.useState('standard');
+  const [maxDimension, setMaxDimension] = React.useState(1200);
+  const [quality, setQuality] = React.useState(82);
+  const [busy, setBusy] = React.useState(false);
+  const [notice, setNotice] = React.useState('');
+  const input = React.useRef(null);
+  const urls = React.useRef(new Set());
+  const active = React.useRef(false);
+
+  React.useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      for (const url of urls.current) URL.revokeObjectURL(url);
+      urls.current.clear();
+    };
+  }, []);
+
+  const makeUrl = blob => {
+    const url = URL.createObjectURL(blob);
+    urls.current.add(url);
+    return url;
+  };
+  const remove = item => {
+    for (const url of [item.preview, item.result?.url]) {
+      if (!url) continue;
+      URL.revokeObjectURL(url);
+      urls.current.delete(url);
+    }
+    setItems(previous => previous.filter(photo => photo.id !== item.id));
+  };
+  const addFiles = files => {
+    const photos = Array.from(files).filter(file => /^image\/(jpeg|png|webp)$/.test(file.type));
+    const added = photos.map(file => ({ id:crypto.randomUUID(), file, preview:makeUrl(file) }));
+    setItems(previous => [...previous, ...added]);
+    setNotice(photos.length < files.length ? 'Choose JPG, PNG or WebP photos.' : '');
+  };
+
+  const compress = async () => {
+    const settings = preset === 'custom' ? { maxDimension, quality:quality / 100 } : FABRIC_PRESETS[preset];
+    setBusy(true);
+    setNotice('');
+    let failures = 0;
+    for (const item of items) {
+      try {
+        const type = item.file.type === 'image/jpeg' ? 'image/jpeg' : 'image/webp';
+        const { blob, width, height } = await compressPhotoImage(item.file, settings, { type, includeDataUrl:false });
+        if (!active.current) return;
+        const extension = blob.type === 'image/webp' ? 'webp' : blob.type === 'image/png' ? 'png' : 'jpg';
+        const name = item.file.name.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]/g, '_').trim() || 'Photo';
+        const result = { blob, url:makeUrl(blob), name:`${name}.${extension}`, width, height };
+        if (item.result) {
+          URL.revokeObjectURL(item.result.url);
+          urls.current.delete(item.result.url);
+        }
+        setItems(previous => previous.map(photo => photo.id === item.id ? { ...photo, result, error:'' } : photo));
+      } catch (error) {
+        if (!active.current) return;
+        failures++;
+        setItems(previous => previous.map(photo => photo.id === item.id ? { ...photo, error:error.message } : photo));
+      }
+    }
+    setBusy(false);
+    setNotice(failures ? 'Some photos could not be compressed. Check the messages below.' : 'Compressed photos are ready to download.');
+  };
+
+  const ready = items.filter(item => item.result).map(item => item.result);
+  const download = (url, name) => {
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = name;
+    anchor.click();
+  };
+  const downloadAll = async () => {
+    try {
+      const used = new Set();
+      const files = [];
+      for (const photo of ready) {
+        const dot = photo.name.lastIndexOf('.');
+        const base = photo.name.slice(0, dot);
+        const extension = photo.name.slice(dot);
+        let name = photo.name;
+        let suffix = 2;
+        while (used.has(name.toLowerCase())) name = `${base} (${suffix++})${extension}`;
+        used.add(name.toLowerCase());
+        files.push({ name, bytes:new Uint8Array(await photo.blob.arrayBuffer()) });
+      }
+      if (!active.current) return;
+      const url = makeUrl(makeStudioZip(files));
+      download(url, 'compressed-photos.zip');
+      window.setTimeout(() => {
+        URL.revokeObjectURL(url);
+        urls.current.delete(url);
+      }, 60000);
+    } catch {
+      if (active.current) setNotice('Could not download the ZIP. Download each photo individually.');
+    }
+  };
+
+  return (
+    <div className="fabric-prep-page">
+      <div className="page-heading fabric-prep-heading">
+        <div>
+          <h1 className="serif">Compress photos</h1>
+          <p className="muted">JPG stays JPG. PNG and WebP are compressed to WebP with transparency preserved.</p>
+        </div>
+      </div>
+      <div className="fabric-dropzone"
+        onDragOver={event => event.preventDefault()}
+        onDrop={event => {
+          event.preventDefault();
+          if (!busy) addFiles(event.dataTransfer.files);
+        }}>
+        <Icon name="upload" className="ico-lg"/>
+        <button type="button" className="btn btn-blush" disabled={busy} onClick={() => input.current?.click()}>Add photos</button>
+        <div className="muted small">Drop JPG, PNG or WebP files here</div>
+        <input ref={input} aria-label="Add photos" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden
+          onChange={event => {
+            addFiles(event.target.files);
+            event.target.value = '';
+          }}/>
+      </div>
+
+      <div className="fabric-settings-panel">
+        <label className="refine-field">
+          <span>Compression preset</span>
+          <select value={preset} disabled={busy} onChange={event => setPreset(event.target.value)}>
+            {Object.entries(FABRIC_PRESETS).map(([key, option]) =>
+              <option key={key} value={key}>{option.label} · {option.maxDimension}px · {Math.round(option.quality * 100)}%</option>
+            )}
+            <option value="custom">Custom</option>
+          </select>
+        </label>
+        {preset === 'custom' && <div className="fabric-custom-sliders">
+          <label className="fabric-range-field">
+            <span>Max width or height <output>{maxDimension}px</output></span>
+            <input type="range" min="600" max="4000" step="50" value={maxDimension} disabled={busy} onChange={event => setMaxDimension(Number(event.target.value))}/>
+          </label>
+          <label className="fabric-range-field">
+            <span>Quality <output>{quality}%</output></span>
+            <input type="range" min="30" max="100" step="1" value={quality} disabled={busy} onChange={event => setQuality(Number(event.target.value))}/>
+          </label>
+        </div>}
+        <div className="row photo-compress-actions">
+          <button type="button" className="btn btn-primary" disabled={busy || !items.length} onClick={compress}>
+            {busy ? 'Compressing…' : 'Compress photos'}
+          </button>
+          {ready.length > 1 && <button type="button" className="btn btn-ghost" disabled={busy} onClick={downloadAll}>
+            <Icon name="download" className="ico-sm"/> Download all (ZIP)
+          </button>}
+        </div>
+        {notice && <div className="fabric-batch-notice" role="status">{notice}</div>}
+      </div>
+
+      {items.length > 0 && <section className="fabric-gallery" aria-label="Photos">
+        <div className="fabric-gallery-grid">
+          {items.map(item => <article className="fabric-item-card" key={item.id}>
+            <div className="fabric-item-preview"><img src={item.result?.url || item.preview} alt=""/></div>
+            <div className="fabric-item-body">
+              <div className="fabric-item-title" title={item.file.name}>{item.file.name}</div>
+              {item.result && <div className="fabric-item-meta">
+                {formatFabricBytes(item.file.size)} → {formatFabricBytes(item.result.blob.size)} · {item.result.width} × {item.result.height}
+              </div>}
+              {item.error && <div className="fabric-item-error" role="alert">{item.error}</div>}
+              <div className="row photo-compress-actions">
+                {item.result && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => download(item.result.url, item.result.name)}>Download</button>}
+                <button type="button" className="btn btn-ghost" aria-label={`Remove ${item.file.name}`} disabled={busy} onClick={() => remove(item)}>Remove</button>
+              </div>
+            </div>
+          </article>)}
+        </div>
+      </section>}
+    </div>
+  );
+};
+
+const FabricPrep = ({ onGoto, initialFabricId }) => {
+  const [mode, setMode] = React.useState('fabric');
+  React.useEffect(() => {
+    if (initialFabricId) setMode('fabric');
+  }, [initialFabricId]);
+
+  return (
+    <div className="compress-workspace">
+      <div className="fabric-settings-tabs compress-mode-switch" role="group" aria-label="Compression mode">
+        <button type="button" className={mode === 'fabric' ? 'active' : ''} aria-pressed={mode === 'fabric'} onClick={() => setMode('fabric')}>Fabrics</button>
+        <button type="button" className={mode === 'photos' ? 'active' : ''} aria-pressed={mode === 'photos'} onClick={() => setMode('photos')}>Photos</button>
+      </div>
+      <div hidden={mode !== 'fabric'}><FabricWorkflow onGoto={onGoto} initialFabricId={initialFabricId}/></div>
+      <div hidden={mode !== 'photos'}><PhotoCompression/></div>
     </div>
   );
 };
