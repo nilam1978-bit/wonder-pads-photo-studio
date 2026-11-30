@@ -71,17 +71,21 @@ const ProductionGenerator = ({ onGoto }) => {
 
   // Sequential job queue for BG removal (worker is single-threaded per model instance)
   const queueRef = useRef(Promise.resolve());
-  const enqueueBgRemoval = (id, fallbackItem = null, batchMode = false) => {
+  const enqueueBgRemoval = (id, batchMode = false) => {
     queueRef.current = queueRef.current.then(async () => {
       // Use the synchronized ref rather than reading state through an updater
       // and immediately consuming the not-yet-assigned local variable.
-      const cur = itemsRef.current.find(it => it.id === id) || fallbackItem;
+      const cur = itemsRef.current.find(it => it.id === id);
       if (!cur || !(cur.manualSrc || cur.src) || cur.cutout) return;
 
       currentJobItemId.current = id;
       patchItem(id, { bgProgress: { key:'queued', percent:0 }, bgError: null });
       try {
         const transparent = await window.WPBGRemoval.removeBackground(cur.manualSrc || cur.src, { batch:batchMode || cur.batchUpload === true });
+        if (!itemsRef.current.some(item => item.id === id)) {
+          if (transparent.startsWith('blob:')) URL.revokeObjectURL(transparent);
+          return;
+        }
         patchItem(id, { cutout: transparent, bgProgress: { key:'done', percent:100 }, cutoutMethod:'bg-remove' });
       } catch (e) {
         patchItem(id, { bgError: e.message || String(e), bgProgress: null });
@@ -130,7 +134,7 @@ const ProductionGenerator = ({ onGoto }) => {
     // run after this handler returns.
     itemsRef.current = [...itemsRef.current, ...prepared];
     // Start the sequential background-removal queue automatically after the batch is in the synchronized ref.
-    prepared.forEach(item => enqueueBgRemoval(item.id, item, files.length > 1));
+    prepared.forEach(item => enqueueBgRemoval(item.id, files.length > 1));
   };
 
   const useSample = async () => {
@@ -149,7 +153,7 @@ const ProductionGenerator = ({ onGoto }) => {
     itemsRef.current = [...itemsRef.current, item];
     setItems(prev => [...prev, item]);
     if (!activeId) setActiveId(id);
-    enqueueBgRemoval(id, item);
+    enqueueBgRemoval(id);
   };
 
   const onDrop = (e) => {
@@ -159,16 +163,18 @@ const ProductionGenerator = ({ onGoto }) => {
 
   const removeItem = (id) => {
     const removed = itemsRef.current.find(item => item.id === id);
-    if (removed?.cutout?.startsWith?.('blob:')) URL.revokeObjectURL(removed.cutout);
-    if (removed?.sourceObjectUrl && removed.src?.startsWith?.('blob:')) URL.revokeObjectURL(removed.src);
-    setItems(prev => prev.filter(it => it.id !== id));
-    setSelection(prev => { const n = new Set(prev); n.delete(id); return n; });
+    itemsRef.current = itemsRef.current.filter(item => item.id !== id);
+    setItems(previous => previous.filter(item => item.id !== id));
+    setSelection(previous => { const next = new Set(previous); next.delete(id); return next; });
+    setMenuOpenId(previous => previous === id ? null : previous);
+    persistDraft(itemsRef.current, activeId === id ? (itemsRef.current[0]?.id ?? null) : activeId);
     if (activeId === id) {
-      setItems(prev => {
-        const still = prev.filter(it => it.id !== id);
-        setActiveId(still.length ? still[0].id : null);
-        return still;
-      });
+      setActiveId(itemsRef.current[0]?.id ?? null);
+      setShowEditor(false);
+    }
+    for (const src of [removed?.src, removed?.cutout, removed?.manualSrc]) {
+      if (src?.startsWith('blob:')) URL.revokeObjectURL(src);
+      if (src) blobCache.current.delete(src);
     }
   };
 
@@ -176,7 +182,7 @@ const ProductionGenerator = ({ onGoto }) => {
     const item = itemsRef.current.find(it => it.id === id) || items.find(it => it.id === id);
     if (!item || item.cutout || item.bgProgress?.key === 'processing' || item.bgProgress?.key === 'queued') return;
     patchItem(id, { cutout: null, bgError: null, bgProgress:{ key:'queued', percent:0 } });
-    enqueueBgRemoval(id, item);
+    enqueueBgRemoval(id);
   };
 
   const retryBgRemoval = (id) => startBgRemoval(id);
@@ -207,7 +213,10 @@ const ProductionGenerator = ({ onGoto }) => {
       if (item.cutout?.startsWith?.('blob:')) URL.revokeObjectURL(item.cutout);
       if (item.sourceObjectUrl && item.src?.startsWith?.('blob:')) URL.revokeObjectURL(item.src);
     });
+    itemsRef.current = itemsRef.current.filter(item => !toRemove.has(item.id));
     setItems(prev => prev.filter(it => !toRemove.has(it.id)));
+    setMenuOpenId(null);
+    persistDraft(itemsRef.current, toRemove.has(activeId) ? (itemsRef.current[0]?.id ?? null) : activeId);
     setSelection(new Set());
     if (activeId && toRemove.has(activeId)) {
       setItems(prev => { setActiveId(prev.length ? prev[0].id : null); return prev; });
@@ -262,25 +271,14 @@ const ProductionGenerator = ({ onGoto }) => {
     return new Blob([...localParts, ...centralParts, end], { type:'application/zip' });
   };
 
-  const saveDataUrlToPhone = async (src, filename) => {
-    if (!src || !filename) return;
-    try {
-      const response = await fetch(src);
-      const blob = await response.blob();
-      const file = new File([blob], filename, { type: blob.type || 'image/png' });
-      if (navigator.share && navigator.canShare && navigator.canShare({ files:[file] })) {
-        await navigator.share({ files:[file], title:'Wonder Pads Studio', text:'Saved from Wonder Pads Studio' });
-        return 'shared';
-      }
-      const objectUrl = URL.createObjectURL(blob);
-      downloadOne(objectUrl, filename);
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
-      return 'downloaded';
-    } catch (error) {
-      try { window.open(src, '_blank', 'noopener,noreferrer'); return 'opened'; }
-      catch (_) { return 'failed'; }
-    }
+  const downloadBlob = (blob, filename) => {
+    const url = URL.createObjectURL(blob);
+    try { downloadOne(url, filename); }
+    finally { window.setTimeout(() => URL.revokeObjectURL(url), 60000); }
   };
+
+  const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
   // ===== Saving transparent PNGs =====
   const baseNameOf = (item) => String(item.name || 'photo').replace(/\.[^.]+$/, '').replace(/[^\w\-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '') || 'photo';
@@ -309,10 +307,20 @@ const ProductionGenerator = ({ onGoto }) => {
     if (!item || !item.cutout) return;
     try {
       const blob = await cutoutPngBlob(item);
-      const url = URL.createObjectURL(blob);
-      const status = await saveDataUrlToPhone(url, cutoutFilename(item));
-      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-      flashNotice(status === 'shared' ? 'Choose Save Image in the share sheet' : status === 'downloaded' ? 'Saved to Downloads' : status === 'opened' ? 'Image opened — hold it and choose Save to Photos' : 'Could not save automatically');
+      const filename = cutoutFilename(item);
+      if (isMobileDevice && navigator.share && navigator.canShare) {
+        const files = [new File([blob], filename, { type:'image/png' })];
+        if (navigator.canShare({ files })) {
+          try {
+            await navigator.share({ files, title:'Wonder Pads Studio' });
+            return;
+          } catch (error) {
+            if (error.name === 'AbortError') return;
+          }
+        }
+      }
+      downloadBlob(blob, filename);
+      flashNotice('Transparent PNG sent to Downloads');
     } catch (e) {
       flashNotice(e.message || 'Could not save this image');
     }
@@ -365,7 +373,7 @@ const ProductionGenerator = ({ onGoto }) => {
   // ---- Auto-save: the workspace is kept in browser storage so a refresh or tab switch doesn't lose uploads ----
   const [draftOffer, setDraftOffer] = useState(null);   // {count, savedAt} when an earlier session can be resumed
   const draftOfferRef = useRef(null);
-  const draftBusy = useRef(false);
+  const draftWrites = useRef(Promise.resolve());
   const blobCache = useRef(new Map());
   useEffect(() => {
     let alive = true;
@@ -385,27 +393,36 @@ const ProductionGenerator = ({ onGoto }) => {
     blobCache.current.set(url, b);
     return b;
   };
+  const persistDraft = (snapshot, selectedId) => {
+    if (!window.WPDrafts || draftOfferRef.current) return;
+    draftWrites.current = draftWrites.current.then(async () => {
+      if (!snapshot.length) {
+        await window.WPDrafts.del('workspace');
+        return;
+      }
+      const out = [];
+      for (const it of snapshot) {
+        if (!it.src || !itemsRef.current.some(item => item.id === it.id)) continue;
+        try {
+          out.push({
+            id:it.id, name:it.name, w:it.w, h:it.h,
+            batchUpload:!!it.batchUpload, cutoutEdited:!!it.cutoutEdited, cutoutMethod:it.cutoutMethod || '',
+            original:await draftBlob(it.src), manualSrc:await draftBlob(it.manualSrc), cutout:await draftBlob(it.cutout),
+          });
+        } catch (error) {
+          if (itemsRef.current.some(item => item.id === it.id)) throw error;
+        }
+      }
+      await window.WPDrafts.put({ id:'workspace', savedAt:Date.now(), activeId:selectedId, items:out });
+    }).catch(error => {
+      window.dispatchEvent(new CustomEvent('wp-storage-warning', {
+        detail:'Your BG Remove workspace could not be saved (' + (error.message || 'storage is full') + '). Save your cutouts before leaving.',
+      }));
+    });
+  };
   useEffect(() => {
     if (!window.WPDrafts || draftOfferRef.current) return;
-    const timer = window.setTimeout(async () => {
-      if (draftBusy.current) return;
-      draftBusy.current = true;
-      try {
-        if (!items.length) { await window.WPDrafts.del('workspace'); return; }
-        const out = [];
-        for (const it of items) {
-          if (!it.src) continue;
-          out.push({
-            id: it.id, name: it.name, w: it.w, h: it.h,
-            batchUpload: !!it.batchUpload, cutoutEdited: !!it.cutoutEdited, cutoutMethod: it.cutoutMethod || '',
-            original: await draftBlob(it.src), manualSrc: await draftBlob(it.manualSrc), cutout: await draftBlob(it.cutout),
-          });
-        }
-        await window.WPDrafts.put({ id: 'workspace', savedAt: Date.now(), activeId, items: out });
-      } catch (e) {
-        try { window.dispatchEvent(new CustomEvent('wp-storage-warning', { detail: 'Your BG Remove workspace could not be auto-saved (' + (e.message || 'storage is full') + '). Save your cutouts before leaving.' })); } catch (_) {}
-      } finally { draftBusy.current = false; }
-    }, 2500);
+    const timer = window.setTimeout(() => persistDraft(items, activeId), 2500);
     return () => window.clearTimeout(timer);
   }, [items, activeId, draftOffer]);
   const resumeDraft = async () => {
@@ -426,7 +443,7 @@ const ProductionGenerator = ({ onGoto }) => {
       setItems(prev => [...prev, ...restoredItems]);
       setDraftOffer(null);
       if (rec?.activeId && restoredItems.some(i => i.id === rec.activeId)) setActiveId(rec.activeId); else if (restoredItems[0] && !activeId) setActiveId(restoredItems[0].id);
-      restoredItems.filter(i => !i.cutout).forEach(i => enqueueBgRemoval(i.id, i, restoredItems.length > 1));
+      restoredItems.filter(i => !i.cutout).forEach(i => enqueueBgRemoval(i.id, restoredItems.length > 1));
     } catch (e) { setDraftOffer(null); draftOfferRef.current = null; }
   };
   const discardDraft = async () => {
@@ -492,17 +509,13 @@ const ProductionGenerator = ({ onGoto }) => {
 
       <div className="page-head">
         <div>
-          <div className="row" style={{gap:10, marginBottom:8}}>
-            <span className="pill pill-sage"><span className="pill-dot"/> BG Remove</span>
-            <span className="pill pill-blush">Bulk upload · in-browser</span>
-          </div>
-          <div className="page-title">Remove backgrounds in bulk<span style={{color:'var(--rose)', fontStyle:'italic'}}>.</span></div>
-          <div className="page-sub">Drop up to 50 product photos at once. Background removal starts automatically after upload. When a cutout is ready, tap <b>Save image</b> for a transparent PNG, or <b>Edit cutout</b> to clean up fine lines.</div>
+          <h1 className="page-title">Remove backgrounds</h1>
+          <div className="page-sub">Add up to 50 photos. Background removal starts automatically. Save the cutouts as transparent PNGs.</div>
         </div>
       </div>
 
       {/* ==== PHOTOS ==== */}
-      <div className="production-gallery-shell" style={{marginBottom:24}}>
+      <div className="production-gallery">
         <div className="row between production-gallery-head" style={{marginBottom:14}}>
           <div className="row" style={{gap:10}}>
             <div className="serif" style={{fontSize:22}}>Photos</div>
@@ -603,14 +616,12 @@ const ProductionGenerator = ({ onGoto }) => {
                 const menuOpen = menuOpenId === it.id;
                 return (
                   <div key={it.id}
-                       onClick={()=>{ setActiveId(it.id); if (done) openEditor(it); }}
                        style={{
                          position:'relative',
                          borderRadius:14,
                          overflow:'hidden',
                          background:'#fff',
                          border: isActive ? '2px solid var(--blush-deep)' : (isSelected ? '2px solid var(--sage-deep)' : '1px solid var(--line)'),
-                         cursor: done ? 'pointer' : 'default',
                          transition:'.15s',
                          boxShadow: isActive ? '0 8px 24px rgba(196,122,184,.2)' : 'var(--shadow-sm)',
                        }}>
@@ -626,12 +637,12 @@ const ProductionGenerator = ({ onGoto }) => {
                           {!done && !it.bgError && <span className="pill pill-blush"><span className="spinner" style={{width:10, height:10, borderWidth:1.5, marginRight:4}}/> {it.bgProgress?.percent || 0}%</span>}
                           {it.bgError && <span className="pill pill-draft" title={it.bgError}>Failed</span>}
                         </div>
-                        <div style={{display:'flex', gap:4}}>
-                          <button
+                        <div className="cutout-card-controls">
+                          <button type="button"
                             onClick={(e)=>{ e.stopPropagation(); toggleSelection(it.id); }}
                             title={isSelected ? 'Unselect' : 'Select'}
                             style={{
-                              width:24, height:24, borderRadius:'50%',
+                              borderRadius:'50%',
                               background: isSelected ? 'var(--sage-deep)' : 'rgba(255,255,255,.9)',
                               color: isSelected ? '#fff' : 'var(--ink-soft)',
                               border: isSelected ? 'none' : '1px solid rgba(0,0,0,.08)',
@@ -642,8 +653,8 @@ const ProductionGenerator = ({ onGoto }) => {
                           </button>
                           <button
                             onClick={(e)=>{ e.stopPropagation(); removeItem(it.id); }}
-                            title="Remove"
-                            style={{width:24, height:24, borderRadius:'50%', background:'rgba(255,255,255,.9)', color:'#B84A5F', border:'1px solid rgba(0,0,0,.08)', display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', boxShadow:'0 1px 3px rgba(0,0,0,.1)'}}>
+                            title="Remove" aria-label={`Remove ${it.name}`}
+                            style={{borderRadius:'50%', background:'rgba(255,255,255,.9)', color:'#B84A5F', border:'1px solid rgba(0,0,0,.08)', display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', boxShadow:'0 1px 3px rgba(0,0,0,.1)'}}>
                             <Icon name="x" className="ico-sm"/>
                           </button>
                         </div>
