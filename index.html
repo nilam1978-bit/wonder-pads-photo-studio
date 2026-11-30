@@ -4,16 +4,16 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Wonder Pads Studio</title>
-<link rel="manifest" href="manifest.webmanifest" />
+<link rel="manifest" href="manifest.webmanifest?v=125-home-icon" />
 <meta name="theme-color" content="#F1CFEA" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="application-name" content="Wonder Pads Studio" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="apple-mobile-web-app-title" content="Wonder Pads Studio" />
-<link rel="apple-touch-icon" href="assets/icon-512.png" />
-<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
-<link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png" />
+<link rel="apple-touch-icon" href="assets/photo-studio-apple-touch-icon.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/photo-studio-icon-192.png" />
+<link rel="icon" type="image/png" sizes="512x512" href="assets/photo-studio-icon-512.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Nunito+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -985,7 +985,7 @@
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-            navigator.serviceWorker.register('sw.js?v=124-photo-compress', { updateViaCache: 'none' })
+            navigator.serviceWorker.register('sw.js?v=125-home-icon', { updateViaCache: 'none' })
 .then(reg => {
         // If a new SW is waiting, activate it immediately
         if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });

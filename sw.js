@@ -1,7 +1,7 @@
 // Wonder Pads Studio — Service Worker
 // v73 focused canvas editor. Network-first for app assets keeps previews and
 // deployments current, while cached files provide an offline fallback.
-const VERSION = 'wp-studio-v124-photo-compress';
+const VERSION = 'wp-studio-v125-home-icon';
 const APP_SHELL_CACHE = `app-shell-${VERSION}`;
 const RUNTIME_CACHE = `runtime-${VERSION}`;
 const APP_SHELL = [
@@ -10,7 +10,7 @@ const APP_SHELL = [
   './production.jsx', './fabric-prep.jsx', './app.jsx', './bg-removal.js',
   './gemini.js', './gallery-store.js', './proxy-config.js', './bg-worker.js', './cutout-editor.jsx',
   './resize-studio.jsx', './silhouette-studio.jsx', './silhouette-engine.js', './silhouette-studio.css', './assets/pdf.min.js', './assets/pdf.worker.min.js',
-  './assets/icon-192.png', './assets/icon-512.png', './assets/brand-reference.png',
+  './assets/photo-studio-icon-192.png', './assets/photo-studio-icon-512.png', './assets/photo-studio-apple-touch-icon.png', './assets/photo-studio-icon-maskable-512.png', './assets/brand-reference.png',
   './assets/preset-sewing.jpg', './assets/preset-blush.jpg', './assets/preset-cozy.jpg',
   './assets/preset-linen.jpg', './assets/preset-studio.jpg', './assets/product-upload.jpg'
 ];
