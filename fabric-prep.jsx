@@ -497,8 +497,8 @@ const FabricPrep = ({onGoto, initialFabricId}) => {
       <div className="page-heading fabric-prep-heading">
         <div>
           <div className="eyebrow"><Icon name="sparkles" className="ico-sm"/> Compress &amp; Rename · fabric workflow</div>
-          <h1 className="serif">Compress and name your fabrics.</h1>
-          <p className="muted">Stage a batch, choose your settings, explicitly compress the photos, then rename each result or create an RTS pad.</p>
+          <h1 className="serif">Compress fabric photos</h1>
+          <p className="muted">Compress a batch, then rename the photos or create RTS listings.</p>
         </div>
         <div className="row fabric-prep-heading-actions">
           <button type="button" className="btn btn-ghost" onClick={() => inputRef.current?.click()}><Icon name="upload" className="ico-sm"/> Add fabrics</button>
@@ -507,7 +507,7 @@ const FabricPrep = ({onGoto, initialFabricId}) => {
       </div>
 
       <div className="fabric-prep-layout fabric-prep-layout-stacked">
-        <section className="card fabric-prep-intake">
+        <section className="fabric-prep-intake">
           <div className="row between fabric-prep-section-head">
             <div><div className="serif" style={{fontSize:21}}>1. Choose fabric photos</div><div className="muted small">Photos are staged only. Nothing compresses until you press Compress Batch.</div></div>
             <span className="pill pill-sage"><Icon name="check" className="ico-sm"/> {stats.ready} ready</span>
@@ -526,7 +526,7 @@ const FabricPrep = ({onGoto, initialFabricId}) => {
           </div>
         </section>
 
-        <aside className="card fabric-prep-settings">
+        <aside className="fabric-prep-settings">
           <div className="serif" style={{fontSize:21}}>2. Set up your batch</div>
           <div className="muted small" style={{marginTop:3}}>Choose every setting first, then explicitly compress the staged gallery.</div>
           <div className="fabric-settings-panel">
@@ -546,7 +546,7 @@ const FabricPrep = ({onGoto, initialFabricId}) => {
         </aside>
       </div>
 
-      <section className="card fabric-gallery-card">
+      <section className="fabric-gallery">
         <div className="row between fabric-gallery-head"><div><div className="serif" style={{fontSize:22}}>Fabric preparation gallery</div><div className="muted small">Upload first, explicitly compress second, then open a completed photo for naming or RTS creation.</div></div><span className="pill">{compression.label} · {compression.maxDimension}px · {Math.round(compression.quality*100)}%</span></div>
         {!items.length ? <div className="fabric-empty"><Icon name="photo" className="ico-lg"/><div className="serif" style={{fontSize:19}}>Your staged fabric photos will appear here</div><div className="muted small">Choose one or more photos, set the batch options, and press Compress Batch.</div></div> : <>
           {stagedItems.length > 0 && <div className="fabric-gallery-stage"><div className="fabric-gallery-stage-head"><div><div className="refine-mini-label">STAGED UPLOAD GALLERY</div><div className="muted small">These images are waiting. Uploading did not start compression.</div></div><span className="pill">{stagedItems.length} waiting</span></div><div className="fabric-gallery-grid">{stagedItems.map(renderFabricCard)}</div></div>}

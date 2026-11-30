@@ -108,14 +108,14 @@ const Overview = ({onGoto}) => {
       <button type="button" className={'overview-stat-card'+(needsAttention ? ' attention' : '')} onClick={()=>onGoto(needsAttention ? 'generator' : 'fabric-prep')}><span className="overview-stat-label">Needs attention</span><strong>{needsAttention}</strong><span className="overview-stat-detail">{needsAttention ? 'Processing or failed items' : 'Everything is in good shape'} <Icon name={needsAttention ? 'refresh' : 'check'} className="ico-sm"/></span></button>
     </div>
 
-    <section className="overview-continue card card-pad">
+    <section className="overview-continue">
       <div><div className="eyebrow"><Icon name="sparkles" className="ico-sm"/> Continue your workflow</div><div className="serif overview-continue-title">{awaitingRts.length ? `Finish ${awaitingRts[0].name || 'your next fabric'} as an RTS pad.` : readyFabrics.length ? 'Your fabric library is ready for the next listing.' : 'Start with your first product photo or fabric.'}</div><p className="muted small">{awaitingRts.length ? 'The saved fabric name and preview will already be waiting in the Create RTS Pad tab.' : readyFabrics.length ? 'Open Compress & Rename to edit a fabric, create a ready-made pad, or prepare another print.' : 'The Overview will update as soon as you upload and save work.'}</p></div>
       <button type="button" className="btn btn-primary" onClick={()=>onGoto(awaitingRts.length || readyFabrics.length ? 'fabric-prep' : 'generator')}>{awaitingRts.length ? 'Create RTS pad' : readyFabrics.length ? 'Open Compress & Rename' : 'Start creating'} <Icon name="chevronRight" className="ico-sm"/></button>
     </section>
 
     <div className="overview-two-col">
-      <section className="card card-pad overview-panel"><div className="row between"><div><div className="serif overview-panel-title">Recent activity</div><div className="muted small">Updates from your saved work.</div></div><span className="pill pill-sage"><Icon name="check" className="ico-sm"/> Live</span></div>{activities.length ? <div className="overview-activity-list">{activities.map(item=><div className="overview-activity" key={item.key}><div className="overview-activity-icon"><Icon name={item.icon} className="ico-sm"/></div><div><strong>{item.title}</strong><span>{item.detail}</span></div><time>{item.date}</time></div>)}</div> : <div className="overview-empty-inline"><Icon name="sparkles" className="ico-lg"/><span>Your activity will appear here as you save work.</span></div>}</section>
-      <section className="card card-pad overview-panel"><div className="row between"><div><div className="serif overview-panel-title">Fabric-to-RTS queue</div><div className="muted small">Prepared fabrics that do not have a pad yet.</div></div><span className="pill">{awaitingRts.length} waiting</span></div>{awaitingRts.length ? <div className="overview-queue-list">{awaitingRts.slice(0,4).map(item=><div className="overview-queue-item" key={item.id}><div className="overview-fabric-thumb">{item.compressedUrl ? <img src={item.compressedUrl} alt=""/> : <Icon name="photo" className="ico-sm"/>}</div><div className="overview-queue-copy"><strong>{item.name || item.fileName || 'Untitled fabric'}</strong><span>{item.material || 'Prepared fabric'} · {item.category || 'Unsorted'}</span></div><button type="button" className="btn btn-blush" onClick={()=>onGoto('fabric-prep',null,item.id)}>Create RTS Pad</button></div>)}</div> : <div className="overview-empty-inline"><Icon name="tag" className="ico-lg"/><span>All ready fabrics have an RTS pad, or none are prepared yet.</span></div>}</section>
+      <section className="overview-panel"><div className="row between"><div><div className="serif overview-panel-title">Recent activity</div><div className="muted small">Updates from your saved work.</div></div><span className="pill pill-sage"><Icon name="check" className="ico-sm"/> Live</span></div>{activities.length ? <div className="overview-activity-list">{activities.map(item=><div className="overview-activity" key={item.key}><div className="overview-activity-icon"><Icon name={item.icon} className="ico-sm"/></div><div><strong>{item.title}</strong><span>{item.detail}</span></div><time>{item.date}</time></div>)}</div> : <div className="overview-empty-inline"><Icon name="sparkles" className="ico-lg"/><span>Your activity will appear here as you save work.</span></div>}</section>
+      <section className="overview-panel"><div className="row between"><div><div className="serif overview-panel-title">Fabric-to-RTS queue</div><div className="muted small">Prepared fabrics that do not have a pad yet.</div></div><span className="pill">{awaitingRts.length} waiting</span></div>{awaitingRts.length ? <div className="overview-queue-list">{awaitingRts.slice(0,4).map(item=><div className="overview-queue-item" key={item.id}><div className="overview-fabric-thumb">{item.compressedUrl ? <img src={item.compressedUrl} alt=""/> : <Icon name="photo" className="ico-sm"/>}</div><div className="overview-queue-copy"><strong>{item.name || item.fileName || 'Untitled fabric'}</strong><span>{item.material || 'Prepared fabric'} · {item.category || 'Unsorted'}</span></div><button type="button" className="btn btn-blush" onClick={()=>onGoto('fabric-prep',null,item.id)}>Create RTS Pad</button></div>)}</div> : <div className="overview-empty-inline"><Icon name="tag" className="ico-lg"/><span>All ready fabrics have an RTS pad, or none are prepared yet.</span></div>}</section>
     </div>
 
   </div>;
@@ -269,6 +269,7 @@ const App = () => {
           </div>
           <div className="top-actions">
             <GlobalSearch onGoto={goto}/>
+            <button type="button" className="wp-studio-menu" aria-label="Studio menu" aria-expanded={moreOpen} onClick={()=>setMoreOpen(value=>!value)}><Icon name="dot3" className="ico"/></button>
             {canInstall && (
               <button className="btn btn-blush" style={{padding:'8px 14px', fontSize:12.5}} onClick={promptInstall} title="Install this app on your device">
                 <Icon name="download" className="ico-sm"/> Install app
@@ -290,13 +291,12 @@ const App = () => {
       </main>
 
       <nav className="wp-tabbar" aria-label="Main menu">
-        {[['home','Home','home'],['generator','BG Remove','sparkles'],['fabric-prep','Compress','scissors']].map(([id,label,icon]) =>
+        {[['generator','BG Remove','sparkles'],['fabric-prep','Compress','scissors'],['resize','Resize','layout'],['silhouette','Silhouette','template']].map(([id,label,icon]) =>
           <button type="button" key={id} className={screen===id?'active':''} onClick={()=>goto(id)}><Icon name={icon} className="ico"/><span>{label}</span></button>)}
-        <button type="button" className={['resize','silhouette'].includes(screen)||moreOpen?'active':''} onClick={()=>setMoreOpen(o=>!o)} aria-expanded={moreOpen}><Icon name="grid" className="ico"/><span>More</span></button>
       </nav>
       {moreOpen && <div className="wp-more-back" onClick={()=>setMoreOpen(false)}>
         <div className="wp-more-sheet" onClick={e=>e.stopPropagation()} role="menu">
-          {[['resize','Resize Studio','layout'],['silhouette','Silhouette Studio','scissors']].map(([id,label,icon]) =>
+          {[['home','Overview','home']].map(([id,label,icon]) =>
             <button type="button" key={id} className={screen===id?'active':''} onClick={()=>goto(id)}><Icon name={icon} className="ico"/><span>{label}</span></button>)}
           {patternParts.length >= 2 && <button type="button" onClick={()=>{setMoreOpen(false);setJoiningPatterns(true);}}><Icon name="layers" className="ico"/><span>Join {patternParts.length} pattern parts</span></button>}
           {canInstall && <button type="button" onClick={()=>{setMoreOpen(false);promptInstall();}}><Icon name="download" className="ico"/><span>Install app</span></button>}

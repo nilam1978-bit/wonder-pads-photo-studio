@@ -311,7 +311,7 @@
   .rs-iconbtn:hover{ border-color:var(--blush-deep); background:#FFFAFD; }
   .rs-quick{ display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
   .rs-quick .btn{ padding:7px 13px; font-size:12px; }
-  .rs-rail{ padding:18px; }
+  .rs-rail{ min-width:0; border-inline-start:1px solid var(--line); padding-inline-start:16px; }
   .rs-rail .rs-lbl{ font-size:11px; text-transform:uppercase; letter-spacing:.14em; color:var(--muted); font-weight:700; margin:16px 0 8px; display:flex; justify-content:space-between; align-items:center; }
   .rs-rail .rs-lbl:first-child{ margin-top:0; }
   .rs-rail .rs-lbl .hint{ text-transform:none; letter-spacing:.02em; font-weight:500; }
@@ -357,8 +357,8 @@
   .rs-add{ flex:0 0 auto; width:86px; height:86px; border-radius:12px; border:2px dashed var(--blush-deep); background:#FFF8FC; color:var(--rose); font-size:26px; cursor:pointer; }
   .rs-banner{ display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 16px; margin:0 0 14px; border-radius:14px; border:1px solid rgba(196,122,184,.35); background:linear-gradient(145deg,#FFF8FC 0%,#F8EAF4 100%); font-size:13px; color:var(--ink-soft); line-height:1.45; }
   .rs-banner strong{ color:var(--ink); }
-  .rs-tabs{ display:flex; gap:8px; margin:0 0 16px; }
-  .rs-tab{ padding:9px 18px; border-radius:999px; border:1px solid var(--line); background:#fff; font-weight:700; font-size:13px; color:var(--ink-soft); cursor:pointer; }
+  .rs-tabs{ display:flex; gap:4px; margin:0 0 12px; }
+  .rs-tab{ min-height:36px; padding:5px 13px; border-radius:999px; border:1px solid var(--line); background:#fff; font-weight:700; font-size:13px; color:var(--ink-soft); cursor:pointer; }
   .rs-tab.on{ background:linear-gradient(180deg,#F7E6F1 0%,#F1CFEA 100%); border-color:rgba(196,122,184,.35); color:#5B2F52; }
   .rs-empty-preview{ max-width:300px; text-align:center; color:var(--muted); font-size:13.5px; line-height:1.5; padding:30px 10px; }
   .rs-picker{ display:grid; grid-template-columns:repeat(auto-fill,minmax(74px,1fr)); gap:8px; }
@@ -369,6 +369,7 @@
   @media (max-width: 980px){
     .rs-page{ padding:18px 14px 50px; }
     .rs-grid{ grid-template-columns:1fr; }
+    .rs-rail{ border-inline-start:0; border-top:1px solid var(--line); padding:14px 0 0; }
     .rs-head h1{ font-size:26px; }
     .rs-canvas{ max-height:52vh; }
   }`;
@@ -556,7 +557,7 @@
 
     return (
       <div className="rs-grid">
-        <div className="card rs-stage-card">
+        <div className="rs-workspace">
           <div className="rs-stage" style={{ minHeight: 360 }}>
             {previewUrl
               ? <img src={previewUrl} alt="Collage preview" className="rs-canvas" style={{ cursor: 'default' }}/>
@@ -565,7 +566,7 @@
           <div className="rs-hint">Each photo keeps the size, zoom and background you set in the Resize tab. Nothing is cropped.</div>
         </div>
 
-        <div className="card rs-rail">
+        <div className="rs-rail">
           <div className="rs-lbl">Photos <span className="hint">{pickedValid.length} of {cap} chosen · tap to add / remove</span></div>
           <div className="rs-picker">
             {items.map((it) => {
@@ -1016,7 +1017,7 @@
         {view === 'collage' && items.length >= 2 ? <CollageView items={items} fmt={fmt} quality={quality}/> : (
         <div className="rs-grid">
           <div>
-            <div className="card rs-stage-card"
+            <div className="rs-workspace"
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}>
               <div className="rs-stage">
@@ -1052,7 +1053,7 @@
             </div>
           </div>
 
-          <div className="card rs-rail">
+          <div className="rs-rail">
             <div className="rs-lbl">Size</div>
             <div className="chips">
               <button type="button" className={'chip' + (active.ratioId === 'photo' ? ' on' : '')}
