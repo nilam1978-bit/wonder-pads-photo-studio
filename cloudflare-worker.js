@@ -2,12 +2,25 @@
 // It serves the website and proxies the public RMBG model files so the
 // browser never needs a cross-origin request to huggingface.co.
 
+import { FABRIC_LIBRARY_PATH, handleFabricLibrary } from './fabric-library-worker.js';
+
 const MODEL_PREFIX = '/hf-proxy/';
 const MODEL_HOST = 'https://huggingface.co/';
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (url.pathname === FABRIC_LIBRARY_PATH) {
+      try {
+        return await handleFabricLibrary(request, env);
+      } catch {
+        return Response.json({ error: 'Could not open the Wonder Pads catalogue.' }, {
+          status: 502,
+          headers: { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' },
+        });
+      }
+    }
 
     if (url.pathname.startsWith(MODEL_PREFIX)) {
       if (request.method !== 'GET' && request.method !== 'HEAD') {

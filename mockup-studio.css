@@ -40,17 +40,13 @@
   padding: .35rem;
 }
 
-.wp-mock-zoom-row, .wp-mock-zoom, .wp-mock-toolbar {
+.wp-mock-toolbar, .wp-mock-placement-actions, .wp-mock-source {
   display: flex;
   align-items: center;
   gap: .3rem;
 }
 
-.wp-mock-zoom, .wp-mock-zoom label { flex: 1; min-width: 0; }
-.wp-mock-zoom button { min-width: 44px; }
 .wp-mock .wp-mock-stage-controls button { min-height: 44px; white-space: nowrap; }
-.wp-mock-zoom label { text-align: center; font-size: .75rem; font-variant-numeric: tabular-nums; }
-.wp-mock-zoom input { display: block; width: 100%; margin: 0; min-height: 28px; accent-color: #793c5b; }
 .wp-mock-toolbar > button { flex: 1; min-width: 0; padding-inline: .25rem; }
 .wp-mock-drawer {
   padding: .25rem .35rem;
@@ -75,16 +71,27 @@
   background: white;
 }
 .wp-mock-cutout-fields input[type="color"] { min-width: 5rem; }
-.wp-mock-placement-slider {
+.wp-mock-placement-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) 3.25rem;
   align-items: center;
-  gap: .4rem;
-  font-size: .75rem;
-  font-weight: 700;
+  gap: .5rem;
 }
-.wp-mock-placement-slider input { width: 100%; min-height: 32px; margin: 0; accent-color: #793c5b; }
-.wp-mock-placement .wp-mock-tools { gap: .3rem; }
+
+.wp-mock-placement-row select {
+  color: inherit;
+  padding: .3rem;
+  min-height: 44px;
+  max-width: 7rem;
+  border: 1px solid #dcc9d5;
+  border-radius: .45rem;
+  background: white;
+  font: inherit;
+}
+.wp-mock .wp-mock-placement-row input[type="range"] { width: 100%; min-width: 0; height: 7px; margin: 0; }
+.wp-mock-placement-row output { text-align: right; font-variant-numeric: tabular-nums; }
+.wp-mock-placement-actions { justify-content: end; flex-wrap: wrap; margin-top: .15rem; }
+.wp-mock-placement-actions button { min-width: 44px; padding-inline: .45rem; }
 
 .wp-mock-preview {
   min-height: 18rem;
@@ -97,6 +104,8 @@
   background-image: conic-gradient(#f4e8f0 25%, #fff 0 50%, #f4e8f0 0 75%, #fff 0);
   background-size: 20px 20px;
 }
+
+.wp-mock-preview.has-fabric { background: #f3edf1; }
 
 .wp-mock-preview canvas {
   display: block;
@@ -142,6 +151,20 @@
   min-width: 0;
 }
 
+.wp-mock-source { margin-bottom: .4rem; }
+.wp-mock-source button { flex: 1; min-height: 44px; }
+.wp-mock-catalogue { margin-top: .35rem; }
+.wp-mock-catalogue input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: .35rem .5rem;
+  border: 1px solid #dcc9d5;
+  border-radius: .4rem;
+}
+.wp-mock-catalogue p { margin: .4rem 0; }
+.wp-mock-catalogue p[role="alert"] { color: #8e244a; }
+.wp-mock-file-import { margin-top: .3rem; }
 .wp-mock-cards {
   list-style: none;
   padding: 0;
@@ -162,8 +185,11 @@
   overflow-wrap: anywhere;
 }
 
+.wp-mock-live-cards { max-height: 19rem; }
+.wp-mock-live-cards button { font-size: .82rem; }
 .wp-mock-card:not(:has(img)) { grid-template-rows: auto; }
 .wp-mock-card img { width: 100%; height: 4rem; object-fit: contain; }
+.wp-mock-live-cards img { object-fit: cover; border-radius: .3rem; background: #f0e7ed; }
 .wp-mock-remove { margin-top: .2rem; }
 .wp-mock-feedback p { margin: .15rem .35rem; overflow-wrap: anywhere; }
 .wp-mock-feedback p[role="alert"] { color: #8e244a; }
@@ -171,11 +197,14 @@
 @media (max-width: 680px) {
   .wp-mock { grid-template-columns: minmax(0, 1fr); gap: .5rem; padding-block: .5rem; }
   .wp-mock-panel { padding: .6rem; }
-  .wp-mock-gallery-tools input[type="search"], .wp-mock-cutout-fields input:not([type="color"]) { font-size: 16px; }
+  .wp-mock .wp-mock-catalogue input, .wp-mock .wp-mock-gallery-tools input[type="search"],
+  .wp-mock .wp-mock-cutout-fields input:not([type="color"]), .wp-mock-placement-row select { font-size: 16px; }
   .wp-mock .wp-mock-stage-controls button, .wp-mock-gallery-tools .wp-sil-upload { font-size: .79rem; }
   .wp-mock-stage { top: 0; z-index: 1; }
   .wp-mock-preview { min-height: 6rem; padding: .5rem; }
-  .wp-mock-preview canvas { max-height: min(26dvh, 15rem); }
+  .wp-mock-preview.has-fabric { background: #f3edf1; }
+
+.wp-mock-preview canvas { max-height: min(26dvh, 15rem); }
 }
 
 .wp-sil[hidden] { display: none; }

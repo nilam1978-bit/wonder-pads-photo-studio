@@ -3,6 +3,16 @@
   "name": "wonder-pads-photo-studio",
   "compatibility_date": "2026-09-01",
   "main": "./cloudflare-worker.js",
+  "r2_buckets": [
+    { "binding": "FABRIC_IMAGES", "bucket_name": "wonder-pads-images" }
+  ],
+  "d1_databases": [
+    {
+      "binding": "FABRIC_CATALOGUE",
+      "database_name": "wonder-pads-db",
+      "database_id": "0799ad98-a699-4f10-8c0d-16d482a5e9a7"
+    }
+  ],
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
