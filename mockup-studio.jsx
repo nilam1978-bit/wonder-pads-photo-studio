@@ -2,6 +2,10 @@
   const { useEffect, useRef, useState } = React;
   const render = window.WPMockup;
   const store = window.WPMockupAssets;
+  const minZoom = 0.25;
+  const maxZoom = 6;
+  const clampZoom = zoom => Math.max(minZoom, Math.min(maxZoom, zoom));
+  const clampPosition = value => Math.max(-1, Math.min(1, value));
   const initialPlacement = { x: 0, y: 0, zoom: 1.2, angle: 0 };
   const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
   const labelFor = file => file.name.replace(/\.[^.]+$/, '');
@@ -147,6 +151,7 @@
     const [fabricId, setFabricId] = useState('');
     const [opening, setOpening] = useState(null);
     const [fabric, setFabric] = useState(null);
+    const [showFullPhoto, setShowFullPhoto] = useState(false);
     const [color, setColor] = useState('#ffffff');
     const [placement, setPlacement] = useState(initialPlacement);
     const [name, setName] = useState(currentName || '');
@@ -156,7 +161,10 @@
     const [loading, setLoading] = useState(false);
     const [loadingFabric, setLoadingFabric] = useState(false);
     const preview = useRef(null);
-    const drag = useRef(null);
+    const pointers = useRef(new Map());
+    const gesture = useRef(null);
+    const placementRef = useRef(placement);
+    placementRef.current = placement;
     const tell = (message, error = false) => setNotice({ message, error });
     const reload = async () => setCards(await store.list());
 
@@ -200,9 +208,16 @@
     }, [fabricId]);
 
     useEffect(() => {
-      if (!opening) return;
-      render.draw(preview.current, { opening, color, fabric, placement, limit: 700 });
-    }, [opening, color, fabric, placement]);
+      if (showFullPhoto && fabric) {
+        const canvas = preview.current;
+        const scale = Math.min(1, 700 / Math.max(fabric.naturalWidth, fabric.naturalHeight));
+        canvas.width = Math.max(1, Math.round(fabric.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(fabric.naturalHeight * scale));
+        canvas.getContext('2d').drawImage(fabric, 0, 0, canvas.width, canvas.height);
+      } else if (opening) {
+        render.draw(preview.current, { opening, color, fabric, placement, limit: 700 });
+      }
+    }, [opening, color, fabric, placement, showFullPhoto]);
 
     useEffect(() => {
       let active = true;
@@ -229,7 +244,11 @@
     const prepared = exports?.opening === opening && exports.color === color &&
       exports.fabric === fabric && exports.placement === placement ? exports : null;
     const selectCutout = id => { setNotice(null); setCutoutId(id); };
-    const selectFabric = id => { setNotice(null); setFabricId(id); };
+    const selectFabric = id => {
+      setNotice(null);
+      setShowFullPhoto(false);
+      setFabricId(id);
+    };
     const move = (key, value) => setPlacement(prev => ({ ...prev, [key]: Number(value) }));
 
     async function saveGallery() {
@@ -274,28 +293,82 @@
       }
     }
 
+    function pointerPosition(rect) {
+      const [first, second = first] = pointers.current.values();
+      return {
+        x: ((first.x + second.x) / 2 - rect.left) / rect.width - 0.5,
+        y: ((first.y + second.y) / 2 - rect.top) / rect.height - 0.5,
+        distance: pointers.current.size === 2 ? Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)) : 1,
+      };
+    }
+
+    function startGesture(element) {
+      if (!pointers.current.size) {
+        gesture.current = null;
+        return;
+      }
+      const rect = element.getBoundingClientRect();
+      gesture.current = { rect, anchor: pointerPosition(rect), start: placementRef.current };
+    }
+
     function startDrag(event) {
-      if (!fabric || event.button !== 0) return;
-      const rect = event.currentTarget.getBoundingClientRect();
-      event.currentTarget.setPointerCapture(event.pointerId);
-      drag.current = { pointer: event.pointerId, startX: event.clientX, startY: event.clientY,
-        start: placement, width: rect.width, height: rect.height };
+      if (!fabric || showFullPhoto || event.button !== 0 || pointers.current.size >= 2) return;
+      const element = event.currentTarget;
+      element.setPointerCapture(event.pointerId);
+      pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      startGesture(element);
     }
 
     function moveDrag(event) {
-      const active = drag.current;
-      if (active?.pointer !== event.pointerId) return;
-      const clamp = value => Math.max(-1, Math.min(1, value));
-      setPlacement({ ...active.start, x: clamp(active.start.x + (event.clientX - active.startX) / active.width),
-        y: clamp(active.start.y + (event.clientY - active.startY) / active.height) });
+      const active = gesture.current;
+      if (!active || !pointers.current.has(event.pointerId)) return;
+      pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      const { start, anchor, rect } = active;
+      const point = pointerPosition(rect);
+      const zoom = clampZoom(start.zoom * point.distance / anchor.distance);
+      const ratio = zoom / start.zoom;
+      const next = { ...start, zoom,
+        x: clampPosition(point.x - (anchor.x - start.x) * ratio),
+        y: clampPosition(point.y - (anchor.y - start.y) * ratio) };
+      placementRef.current = next;
+      setPlacement(next);
     }
 
+    function finishDrag(event) {
+      if (pointers.current.delete(event.pointerId)) startGesture(event.currentTarget);
+    }
+
+    function setZoom(value) {
+      setShowFullPhoto(false);
+      move('zoom', clampZoom(value));
+    }
+
+    const viewingPhoto = showFullPhoto && !!fabric;
+    const adjusting = !!fabric && !!opening && !viewingPhoto;
     return <section className="wp-mock" aria-label="Cutout workspace" aria-busy={!!busy}>
-      <div className="wp-mock-preview">
-        {opening ? <canvas ref={preview} role="img" aria-label={fabric ? 'Fabric mockup preview' : 'Transparent cutout preview'}
-          className={fabric ? 'wp-mock-draggable' : ''} onPointerDown={startDrag} onPointerMove={moveDrag}
-          onLostPointerCapture={() => { drag.current = null; }} />
-          : <p>{loading ? 'Opening cutout…' : 'Choose a cutout or a silhouette outline.'}</p>}
+      <div className="wp-mock-stage">
+        <div className="wp-mock-preview">
+          {opening || viewingPhoto ? <canvas ref={preview} role="img"
+            aria-label={viewingPhoto ? 'Full fabric photo' : fabric ? 'Fabric mockup preview' : 'Transparent cutout preview'}
+            className={adjusting ? 'wp-mock-draggable' : ''} onPointerDown={startDrag} onPointerMove={moveDrag}
+            onPointerUp={finishDrag} onPointerCancel={finishDrag} onLostPointerCapture={finishDrag} />
+            : <p>{loading ? 'Opening cutout…' : 'Choose a cutout or a silhouette outline.'}</p>}
+        </div>
+        {fabric && <div className="wp-mock-stage-controls">
+          {opening && <div className="wp-mock-zoom" role="group" aria-label="Fabric zoom controls">
+            <button type="button" aria-label="Zoom fabric out" disabled={placement.zoom <= minZoom}
+              onClick={() => setZoom(placement.zoom / 1.25)}>−</button>
+            <label>Fabric zoom <span>{Math.round(placement.zoom * 100)}%</span>
+              <input type="range" aria-label="Fabric zoom" min={minZoom} max={maxZoom} step="0.01"
+                value={placement.zoom} onChange={e => setZoom(Number(e.target.value))} />
+            </label>
+            <button type="button" aria-label="Zoom fabric in" disabled={placement.zoom >= maxZoom}
+              onClick={() => setZoom(placement.zoom * 1.25)}>+</button>
+          </div>}
+          <button type="button" aria-pressed={viewingPhoto} onClick={() => setShowFullPhoto(value => !value)}>
+            {viewingPhoto ? 'Back to mockup' : 'View full photo'}
+          </button>
+        </div>}
       </div>
       <div className="wp-mock-panel">
         <h3>Saved Gallery</h3>
@@ -321,7 +394,7 @@
           {fabric && <fieldset className="wp-mock-adjust">
             <legend>Adjust fabric</legend>
             {[['x', 'Horizontal position', -1, 1, 0.01], ['y', 'Vertical position', -1, 1, 0.01],
-              ['zoom', 'Zoom', 1, 4, 0.01], ['angle', 'Rotation', -180, 180, 1]].map(([key, label, min, max, step]) =>
+              ['angle', 'Rotation', -180, 180, 1]].map(([key, label, min, max, step]) =>
               <label key={key}>{label}<input type="range" min={min} max={max} step={step}
                 value={placement[key]} onChange={e => move(key, e.target.value)} /></label>)}
             <div className="wp-mock-tools">

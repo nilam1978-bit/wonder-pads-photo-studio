@@ -156,7 +156,7 @@
       if(sheet==='fill')return {title:'Fill colour',body:<label className="wp-sil-name">Fill colour<input type="color" value={fill} onChange={e=>setFill(e.target.value)}/></label>};
       return null;})();
     return <>
-      <div className="wp-sil" hidden={mode!=='cutout'}>
+      <div className="wp-sil wp-sil-mockup" hidden={mode!=='cutout'}>
         <header className="wp-sil-head"><h2>Silhouette Studio</h2>{modeSwitch}
           {standalone&&onGoto?<button type="button" onClick={()=>onGoto('home')}>Overview</button>
             :onClose&&<button type="button" onClick={onClose}>Close</button>}</header>

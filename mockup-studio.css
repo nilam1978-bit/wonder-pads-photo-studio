@@ -12,6 +12,12 @@
   color: white;
 }
 
+.wp-sil.wp-sil-mockup, .main > .wp-sil.wp-sil-mockup {
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+}
+
 .wp-mock {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(17rem, .85fr);
@@ -20,13 +26,37 @@
   padding: 1rem 0;
 }
 
+.wp-mock-stage {
+  position: sticky;
+  top: 1rem;
+  min-width: 0;
+  background: #faf7f9;
+}
+
+.wp-mock-stage-controls {
+  display: grid;
+  gap: .35rem;
+  padding: .5rem;
+}
+
+.wp-mock-stage-controls > button { justify-self: center; }
+.wp-mock-zoom {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .5rem;
+}
+
+.wp-mock-zoom button { min-width: 44px; min-height: 44px; }
+.wp-mock-zoom label { font-weight: 700; }
+.wp-mock-zoom label span { float: right; font-variant-numeric: tabular-nums; }
+.wp-mock-zoom input { display: block; width: 100%; margin: 0; min-height: 28px; accent-color: #793c5b; }
+
 .wp-mock-preview {
   min-height: 18rem;
   display: grid;
   place-items: center;
   padding: 1rem;
-  position: sticky;
-  top: 1rem;
   border: 1px solid #ead7e3;
   border-radius: 1rem;
   background-color: #fff;
@@ -106,9 +136,10 @@
 .wp-mock-panel p[role="alert"] { color: #8e244a; }
 
 @media (max-width: 680px) {
-  .wp-mock { grid-template-columns: minmax(0, 1fr); padding-bottom: 5rem; }
-  .wp-mock-preview { top: 0; z-index: 1; min-height: 9rem; }
-  .wp-mock-preview canvas { max-height: 30vh; }
+  .wp-mock { grid-template-columns: minmax(0, 1fr); }
+  .wp-mock-stage { top: 0; z-index: 1; }
+  .wp-mock-preview { min-height: 6rem; padding: .5rem; }
+  .wp-mock-preview canvas { max-height: 26dvh; }
 }
 
 .wp-sil[hidden] { display: none; }
