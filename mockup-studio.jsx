@@ -1,0 +1,344 @@
+(() => {
+  const { useEffect, useRef, useState } = React;
+  const render = window.WPMockup;
+  const store = window.WPMockupAssets;
+  const initialPlacement = { x: 0, y: 0, zoom: 1.2, angle: 0 };
+  const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
+  const labelFor = file => file.name.replace(/\.[^.]+$/, '');
+  const slug = name => name.trim().replace(/[^a-z0-9_-]+/gi, '-').replace(/^-|-$/g, '') || 'pad';
+  const allowedOutlineIds = ['moon_rise', 'staple', 'mega_pad', 'surged_curvy'];
+  const labels = { moon_rise: 'Moon Rise', staple: 'Staple', mega_pad: 'Mega Pad', surged_curvy: 'Curvy' };
+
+  async function saveAssetFile(file, kind) {
+    const name = labelFor(file);
+    if (kind === 'fabric') {
+      if (!imageTypes.includes(file.type)) throw new Error('Use PNG, JPG or WebP fabric photos.');
+      await store.save({ kind, name, blob: file });
+    } else if (/\.svg$/i.test(file.name)) {
+      await store.save({ kind: 'outline', name, outline: render.readSVG(await file.text()) });
+    } else {
+      if (file.type !== 'image/png') throw new Error('Use a transparent cutout PNG or a silhouette SVG.');
+      await render.readCutout(file);
+      await store.save({ kind, name, blob: file });
+    }
+  }
+
+  async function importSiteLibrary(file, onProgress) {
+    const data = JSON.parse(await file.text());
+    if (data.format !== 'wonder-pads-photo-library' || data.version !== 1 ||
+        !Array.isArray(data.cutouts) || !Array.isArray(data.fabrics)) {
+      throw new Error('Choose a Wonder Pads Photo Studio library export.');
+    }
+
+    // Check the format before replacing any existing entries.
+    const cutouts = data.cutouts.map(({ family, length, image }) => {
+      if (!allowedOutlineIds.includes(family) || !Number.isFinite(length) || length < 6 || length > 20 ||
+          typeof image !== 'string' || !image.startsWith('data:image/png;base64,')) {
+        throw new Error('The library contains an unsupported cutout.');
+      }
+      return { id: `site-cutout:${family}:${length}`, kind: 'cutout', name: `${labels[family]} · ${length}″`, image };
+    });
+    const fabrics = data.fabrics.map(({ id, name, image }) => {
+      if (typeof id !== 'string' || !id || typeof name !== 'string' || !name.trim() ||
+          typeof image !== 'string' || !/^data:image\/(?:jpeg|png|webp);base64,/i.test(image)) {
+        throw new Error('The library contains an unsupported fabric photo.');
+      }
+      return { id: `site-fabric:${id}`, kind: 'fabric', name: name.trim(), image };
+    });
+
+    let saved = 0;
+    let failed = 0;
+    for (const entry of [...cutouts, ...fabrics]) {
+      const { image, ...asset } = entry;
+      try {
+        const blob = await (await fetch(image)).blob();
+        if (asset.kind === 'cutout') await render.readCutout(blob);
+        await store.save({ ...asset, blob });
+        saved++;
+      } catch (_) {
+        failed++;
+      }
+      onProgress(saved + failed, cutouts.length + fabrics.length);
+    }
+    return { saved, failed };
+  }
+
+  function downloadPrepared(file) {
+    if (navigator.canShare?.({ files: [file] }) && navigator.share) {
+      return navigator.share({ files: [file] });
+    }
+    window.WPSilhouette.download(file, file.name);
+  }
+
+  function AssetLibrary({ kind, cards, selected, onSelect, onChange, onNotice }) {
+    const [search, setSearch] = useState('');
+    const [working, setWorking] = useState(false);
+    const [confirmRemove, setConfirmRemove] = useState('');
+    const isFabric = kind === 'fabric';
+    const visible = cards.filter(card => (isFabric ? card.kind === 'fabric' : card.kind !== 'fabric') &&
+      card.name.toLowerCase().includes(search.trim().toLowerCase()));
+
+    async function importFiles(event) {
+      const files = Array.from(event.target.files);
+      event.target.value = '';
+      if (!files.length) return;
+      setWorking(true);
+      let added = 0;
+      const failures = [];
+      try {
+        for (const file of files) {
+          try {
+            await saveAssetFile(file, kind);
+            added++;
+          } catch (error) {
+            failures.push(`${file.name} — ${error.message || 'Could not save this file.'}`);
+          }
+        }
+        await onChange();
+        onNotice(`${added} ${isFabric ? 'fabric photos' : 'cutouts or outlines'} added.${failures.length ? ' ' + failures.join(' ') : ''}`, !!failures.length);
+      } catch (error) {
+        onNotice(error.message, true);
+      } finally {
+        setWorking(false);
+      }
+    }
+
+    async function remove(card) {
+      if (confirmRemove !== card.id) {
+        setConfirmRemove(card.id);
+        return;
+      }
+      try {
+        await store.remove(card.id);
+        await onChange();
+        if (card.id === selected) onSelect('');
+        onNotice(`Removed ${card.name}.`);
+      } catch (error) {
+        onNotice(error.message || 'Could not remove this item.', true);
+      } finally {
+        setConfirmRemove('');
+      }
+    }
+
+    return <div className="wp-mock-library">
+      <div className="wp-mock-tools">
+        <label>Search {isFabric ? 'fabrics' : 'cutouts'}<input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label>
+        <label className="wp-sil-upload">{working ? 'Importing…' : isFabric ? 'Import fabric photos' : 'Import PNG or SVG'}
+          <input type="file" multiple accept={isFabric ? imageTypes.join(',') : 'image/png,image/svg+xml,.svg'}
+            disabled={working} onChange={importFiles} aria-label={isFabric ? 'Import fabric photos' : 'Import PNG or SVG'} />
+        </label>
+      </div>
+      {visible.length ? <ul className="wp-mock-cards">{visible.map(card => <li key={card.id}>
+        <button type="button" className="wp-mock-card" aria-pressed={selected === card.id} onClick={() => onSelect(card.id)}>
+          {card.thumb && <img src={card.thumb} alt="" loading="lazy" />}
+          <span>{card.name}</span>
+        </button>
+        <button type="button" className="wp-mock-remove" aria-label={`${confirmRemove === card.id ? 'Confirm removal of' : 'Remove'} ${card.name}`} onClick={() => remove(card)}>
+          {confirmRemove === card.id ? 'Confirm remove' : 'Remove'}
+        </button>
+      </li>)}</ul> : <p>{search.trim() ? 'No matches.' : isFabric ? 'No fabrics saved yet.' : 'No cutouts or outlines saved yet.'}</p>}
+    </div>;
+  }
+
+  function MockupStudio({ currentOutline, currentName, active }) {
+    const [cards, setCards] = useState([]);
+    const [tab, setTab] = useState('cutout');
+    const [cutoutId, setCutoutId] = useState(currentOutline ? 'current' : '');
+    const [fabricId, setFabricId] = useState('');
+    const [opening, setOpening] = useState(null);
+    const [fabric, setFabric] = useState(null);
+    const [color, setColor] = useState('#ffffff');
+    const [placement, setPlacement] = useState(initialPlacement);
+    const [name, setName] = useState(currentName || '');
+    const [exports, setExports] = useState(null);
+    const [notice, setNotice] = useState(null);
+    const [busy, setBusy] = useState('');
+    const [loading, setLoading] = useState(false);
+    const [loadingFabric, setLoadingFabric] = useState(false);
+    const preview = useRef(null);
+    const drag = useRef(null);
+    const tell = (message, error = false) => setNotice({ message, error });
+    const reload = async () => setCards(await store.list());
+
+    useEffect(() => {
+      if (!active) return;
+      reload().catch(() => tell('Saved Gallery could not open on this device.', true));
+      if (currentOutline) setCutoutId(id => id || 'current');
+    }, [active, currentOutline]);
+    useEffect(() => {
+      let active = true;
+      setOpening(null);
+      setLoading(!!cutoutId);
+      async function selectCutout() {
+        const asset = cutoutId === 'current' ? { outline: currentOutline, name: currentName } : await store.get(cutoutId);
+        if (!asset) throw new Error('This cutout is no longer available.');
+        const { mask, outsideColor } = asset.outline
+          ? { mask: render.makeOpening(asset.outline) }
+          : await render.readCutout(asset.blob);
+        if (active) {
+          setOpening(mask);
+          if (outsideColor) setColor(outsideColor);
+          setName(asset.name || 'Pad');
+        }
+      }
+      if (cutoutId) selectCutout().catch(error => { if (active) tell(error.message, true); })
+        .finally(() => { if (active) setLoading(false); });
+      return () => { active = false; };
+    }, [cutoutId, currentOutline, currentName]);
+
+    useEffect(() => {
+      let active = true;
+      setFabric(null);
+      setLoadingFabric(!!fabricId);
+      if (fabricId) store.get(fabricId).then(asset => {
+        if (!asset) throw new Error('This fabric is no longer available.');
+        return render.loadImage(asset.blob);
+      }).then(image => { if (active) setFabric(image); })
+        .catch(error => { if (active) tell(error.message || 'Could not open the fabric.', true); })
+        .finally(() => { if (active) setLoadingFabric(false); });
+      return () => { active = false; };
+    }, [fabricId]);
+
+    useEffect(() => {
+      if (!opening) return;
+      render.draw(preview.current, { opening, color, fabric, placement, limit: 700 });
+    }, [opening, color, fabric, placement]);
+
+    useEffect(() => {
+      let active = true;
+      setExports(null);
+      if (!opening) return;
+      const timer = setTimeout(async () => {
+        const output = render.canvas(1, 1);
+        try {
+          render.draw(output, { opening, color });
+          const cutout = await render.asPng(output);
+          let mockup = null;
+          if (fabric) {
+            render.draw(output, { opening, color, fabric, placement });
+            mockup = await render.asPng(output);
+          }
+          if (active) setExports({ opening, color, fabric, placement, cutout, mockup });
+        } catch (error) {
+          if (active) tell(error.message || 'Could not prepare the PNG.', true);
+        }
+      }, 140);
+      return () => { active = false; clearTimeout(timer); };
+    }, [opening, color, fabric, placement]);
+
+    const prepared = exports?.opening === opening && exports.color === color &&
+      exports.fabric === fabric && exports.placement === placement ? exports : null;
+    const selectCutout = id => { setNotice(null); setCutoutId(id); };
+    const selectFabric = id => { setNotice(null); setFabricId(id); };
+    const move = (key, value) => setPlacement(prev => ({ ...prev, [key]: Number(value) }));
+
+    async function saveGallery() {
+      if (!prepared) return;
+      setBusy('Saving cutout…');
+      try {
+        const id = await store.save({ kind: 'cutout', name: name.trim() || 'Pad', blob: prepared.cutout });
+        await reload();
+        setCutoutId(id);
+        tell('Cutout saved to Saved Gallery on this device.');
+      } catch (error) {
+        tell(error.message || 'Could not save the cutout.', true);
+      } finally {
+        setBusy('');
+      }
+    }
+
+    async function saveFile(blob, suffix) {
+      if (!blob) return;
+      const file = new File([blob], `${slug(name)}-${suffix}.png`, { type: 'image/png' });
+      try {
+        await downloadPrepared(file);
+      } catch (error) {
+        if (error.name !== 'AbortError') tell('Could not share this PNG.', true);
+      }
+    }
+
+    async function importSite(event) {
+      const file = event.target.files[0];
+      event.target.value = '';
+      if (!file) return;
+      setBusy('Importing Wonder Pads library…');
+      try {
+        const { saved, failed } = await importSiteLibrary(file,
+          (done, total) => setBusy(`Importing Wonder Pads library… ${done} / ${total}`));
+        await reload();
+        tell(`${saved} items imported.${failed ? ` ${failed} could not be imported.` : ''}`, !!failed);
+      } catch (error) {
+        tell(error.message || 'Could not import the library.', true);
+      } finally {
+        setBusy('');
+      }
+    }
+
+    function startDrag(event) {
+      if (!fabric || event.button !== 0) return;
+      const rect = event.currentTarget.getBoundingClientRect();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      drag.current = { pointer: event.pointerId, startX: event.clientX, startY: event.clientY,
+        start: placement, width: rect.width, height: rect.height };
+    }
+
+    function moveDrag(event) {
+      const active = drag.current;
+      if (active?.pointer !== event.pointerId) return;
+      const clamp = value => Math.max(-1, Math.min(1, value));
+      setPlacement({ ...active.start, x: clamp(active.start.x + (event.clientX - active.startX) / active.width),
+        y: clamp(active.start.y + (event.clientY - active.startY) / active.height) });
+    }
+
+    return <section className="wp-mock" aria-label="Cutout workspace" aria-busy={!!busy}>
+      <div className="wp-mock-preview">
+        {opening ? <canvas ref={preview} role="img" aria-label={fabric ? 'Fabric mockup preview' : 'Transparent cutout preview'}
+          className={fabric ? 'wp-mock-draggable' : ''} onPointerDown={startDrag} onPointerMove={moveDrag}
+          onLostPointerCapture={() => { drag.current = null; }} />
+          : <p>{loading ? 'Opening cutout…' : 'Choose a cutout or a silhouette outline.'}</p>}
+      </div>
+      <div className="wp-mock-panel">
+        <h3>Saved Gallery</h3>
+        <div className="wp-mock-tools" role="group" aria-label="Saved Gallery categories">
+          <button type="button" aria-pressed={tab === 'cutout'} onClick={() => setTab('cutout')}>Cutouts</button>
+          <button type="button" aria-pressed={tab === 'fabric'} onClick={() => setTab('fabric')}>Fabrics</button>
+        </div>
+        <fieldset disabled={!!busy} className="wp-mock-library-controls">
+          {tab === 'cutout' && currentOutline && <button type="button" aria-pressed={cutoutId === 'current'}
+            onClick={() => selectCutout('current')}>Use current silhouette</button>}
+          <AssetLibrary key={tab} kind={tab} cards={cards} selected={tab === 'fabric' ? fabricId : cutoutId}
+            onSelect={tab === 'fabric' ? selectFabric : selectCutout} onChange={reload} onNotice={tell} />
+          <label className="wp-sil-upload">Import Wonder Pads library
+            <input type="file" accept=".json,application/json" aria-label="Import Wonder Pads library" onChange={importSite} />
+          </label>
+        </fieldset>
+        {opening && <div className="wp-mock-settings">
+          <div className="wp-mock-tools">
+            <label>Cutout name<input value={name} onChange={e => setName(e.target.value)} /></label>
+            <label>Outside colour<input type="color" value={color} onChange={e => setColor(e.target.value)} /></label>
+          </div>
+          {loadingFabric && <p role="status">Opening fabric…</p>}
+          {fabric && <fieldset className="wp-mock-adjust">
+            <legend>Adjust fabric</legend>
+            {[['x', 'Horizontal position', -1, 1, 0.01], ['y', 'Vertical position', -1, 1, 0.01],
+              ['zoom', 'Zoom', 1, 4, 0.01], ['angle', 'Rotation', -180, 180, 1]].map(([key, label, min, max, step]) =>
+              <label key={key}>{label}<input type="range" min={min} max={max} step={step}
+                value={placement[key]} onChange={e => move(key, e.target.value)} /></label>)}
+            <div className="wp-mock-tools">
+              <button type="button" onClick={() => setPlacement(initialPlacement)}>Reset placement</button>
+              <button type="button" onClick={() => selectFabric('')}>Remove fabric</button>
+            </div>
+          </fieldset>}
+          <div className="wp-mock-tools">
+            <button type="button" disabled={!prepared || !!busy} onClick={saveGallery}>Save cutout to Gallery</button>
+            <button type="button" disabled={!prepared || !!busy} onClick={() => saveFile(prepared.cutout, 'cutout')}>Save cutout PNG</button>
+            <button type="button" disabled={!prepared?.mockup || !!busy || loadingFabric} onClick={() => saveFile(prepared.mockup, 'mockup')}>Save fabric mockup</button>
+          </div>
+        </div>}
+        {busy && <p role="status">{busy}</p>}
+        {notice && <p role={notice.error ? 'alert' : 'status'}>{notice.message}</p>}
+      </div>
+    </section>;
+  }
+  window.WPMockupStudio = MockupStudio;
+})();

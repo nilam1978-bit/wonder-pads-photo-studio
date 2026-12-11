@@ -22,6 +22,14 @@ Mark the endpoints of a printed measurement using **Reference line**, enter that
 
 Use **Save to Gallery** for every finished pattern piece. In Saved Gallery, select at least two silhouette cards and choose **Join patterns**. Position, rotate, resize or flip the pieces, then export one SVG containing the aligned paths.
 
+## Cutouts and fabric mockups
+
+Open **Silhouette → Cutout** to use the current outline, or open **Saved Gallery** from the Studio menu. Import a cutout PNG or a silhouette SVG, or choose **Import Wonder Pads library** to load a Wonder Pads library file with approved pad sizes and fabrics. These assets are stored in the browser on the device that imported them.
+
+Select a cutout, choose an outside colour and pick a fabric from **Fabrics**. Drag the print in the preview or use the position, zoom and rotation sliders. In **Compress**, use **Save all to Fabrics** or open a prepared fabric and choose **Save to Fabrics**.
+
+**Save cutout to Gallery** keeps a reusable PNG in the app. **Save cutout PNG** and **Save fabric mockup** open the file share sheet when available and download a PNG otherwise. On iPhone, choose **Save to Files** in the share sheet to keep the PNG file.
+
 ## Mobile interaction
 
 Use one finger to select and drag vector nodes or Bézier handles, and two fingers to zoom. The quick ribbon scrolls horizontally when necessary. The Cutout Editor Restore brush uses a brush-sized reusable canvas to avoid mobile Safari memory spikes.

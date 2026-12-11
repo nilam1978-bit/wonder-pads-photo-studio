@@ -8,7 +8,7 @@
 // The small list of Saved Gallery cards (name, size, a small preview) stays in localStorage.
 (function () {
   const DB = 'wp_refine';
-  const VERSION = 2;
+  const VERSION = 3;
   const META_KEY = 'wp_saved_shots';
   const THUMB_EDGE = 360;
 
@@ -20,8 +20,12 @@
       if (!db.objectStoreNames.contains('sessions')) db.createObjectStore('sessions', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('drafts')) db.createObjectStore('drafts', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('gallery')) db.createObjectStore('gallery', { keyPath: 'key' });
+      if (!db.objectStoreNames.contains('mockupAssets')) db.createObjectStore('mockupAssets', { keyPath: 'id' });
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      req.result.onversionchange = () => req.result.close();
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error);
   });
 
@@ -117,6 +121,22 @@
   }
 
   window.WPMakeThumb = (blobOrUrl) => toBlob(blobOrUrl).then(makeThumb);
+
+  const mockupAssets = store('mockupAssets');
+  window.WPMockupAssets = {
+    get: mockupAssets.get,
+    remove: mockupAssets.del,
+    async list() {
+      const records = await run('mockupAssets', 'readonly', (s) => s.getAll());
+      return records.map(({ blob, outline, ...card }) => card)
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    },
+    async save({ id = crypto.randomUUID(), kind, name, blob, outline }) {
+      const thumb = blob ? await makeThumb(blob) : '';
+      await mockupAssets.put({ id, kind, name, blob, thumb, outline });
+      return id;
+    },
+  };
 
   const api = {
     // The cards to show. `src` is the small preview (or an old full picture not yet moved).
