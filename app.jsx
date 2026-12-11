@@ -143,7 +143,7 @@ const PatternJoiner = ({parts,onClose}) => {
 
 const App = () => {
   const storedScreen = localStorage.getItem('wp_screen') || 'home';
-  const initial = ['rts','gallery','builder'].includes(storedScreen) ? 'home' : storedScreen;
+  const initial = ['rts','builder'].includes(storedScreen) ? 'home' : storedScreen;
   const [screen, setScreen] = React.useState(initial);
   const [handoffPresetId, setHandoffPresetId] = React.useState(null);
   const [handoffFabricId, setHandoffFabricId] = React.useState(null);
@@ -211,11 +211,13 @@ const App = () => {
       { id:'fabric-prep', name:'Compress', icon:'scissors' },
       { id:'resize', name:'Resize', icon:'layout' },
       { id:'silhouette', name:'Silhouette Studio', icon:'template' },
+      { id:'gallery', name:'Saved Gallery', icon:'photo' },
     ]},
   ];
 
   const screenLabel = screen === 'fabric-prep' ? 'Compress'
     : screen === 'home' ? 'Overview'
+    : screen === 'gallery' ? 'Saved Gallery'
     : screen === 'silhouette' ? 'Silhouette Studio'
     : screen === 'resize' ? 'Resize Studio'
     : 'BG Remove';
@@ -286,7 +288,7 @@ const App = () => {
         {screen==='home'     && <Overview onGoto={goto}/>} 
         {screen==='generator' && <ProductionGenerator initialPresetId={handoffPresetId} onGoto={goto}/>} 
         {screen==='fabric-prep' && <FabricPrep onGoto={goto} initialFabricId={handoffFabricId}/>} 
-        {screen==='silhouette' && window.SilhouetteStudioPage && React.createElement(window.SilhouetteStudioPage,{item:handoffSilhouette,onGoto:goto})} 
+        {['silhouette','gallery'].includes(screen) && window.SilhouetteStudioPage && React.createElement(window.SilhouetteStudioPage,{key:screen,item:handoffSilhouette,onGoto:goto,initialMode:screen==='gallery'?'cutout':'silhouette'})}
         {screen==='resize' && window.ResizeStudioPage && React.createElement(window.ResizeStudioPage)} 
       </main>
 
@@ -296,7 +298,7 @@ const App = () => {
       </nav>
       {moreOpen && <div className="wp-more-back" onClick={()=>setMoreOpen(false)}>
         <div className="wp-more-sheet" onClick={e=>e.stopPropagation()} role="menu">
-          {[['home','Overview','home']].map(([id,label,icon]) =>
+          {[['home','Overview','home'],['gallery','Saved Gallery','photo']].map(([id,label,icon]) =>
             <button type="button" key={id} className={screen===id?'active':''} onClick={()=>goto(id)}><Icon name={icon} className="ico"/><span>{label}</span></button>)}
           {patternParts.length >= 2 && <button type="button" onClick={()=>{setMoreOpen(false);setJoiningPatterns(true);}}><Icon name="layers" className="ico"/><span>Join {patternParts.length} pattern parts</span></button>}
           {canInstall && <button type="button" onClick={()=>{setMoreOpen(false);promptInstall();}}><Icon name="download" className="ico"/><span>Install app</span></button>}

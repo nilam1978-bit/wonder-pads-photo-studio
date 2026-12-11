@@ -327,6 +327,31 @@ const FabricWorkflow = ({onGoto, initialFabricId}) => {
     if (window.WPGemini?.getKey?.()) window.WPGemini?.setKey?.('');
     setGeminiKey(window.WPGemini?.hasKey?.() ? 'proxy' : '');
   };
+  const [savingLibraryFabrics, setSavingLibraryFabrics] = React.useState(false);
+  const saveToFabrics = async (list, notify = setBatchNotice) => {
+    setSavingLibraryFabrics(true);
+    let saved = 0;
+    let failed = 0;
+    try {
+      for (const item of list.filter(entry => entry.compressedUrl)) {
+        try {
+          const blob = await dataUrlToBlob(item.compressedUrl);
+          await window.WPMockupAssets.save({
+            id: 'prepared-fabric:' + item.id,
+            kind: 'fabric',
+            name: item.name || item.fileName,
+            blob,
+          });
+          saved++;
+        } catch (_) {
+          failed++;
+        }
+      }
+      notify(`${saved} fabric photos saved to Fabrics.${failed ? ` ${failed} could not be saved.` : ''}`);
+    } finally {
+      setSavingLibraryFabrics(false);
+    }
+  };
   const downloadItem = (item) => {
     if (!item.compressedUrl) return;
     const anchor = document.createElement('a'); anchor.href = item.compressedUrl; anchor.download = `${fabricSlug(item.name || item.fileName)}.jpg`; anchor.click();
@@ -505,6 +530,7 @@ const FabricWorkflow = ({onGoto, initialFabricId}) => {
         </div>
         <div className="row fabric-prep-heading-actions">
           <button type="button" className="btn btn-ghost" onClick={() => inputRef.current?.click()}><Icon name="upload" className="ico-sm"/> Add fabrics</button>
+          <button type="button" className="btn btn-ghost" disabled={!stats.ready || savingLibraryFabrics} onClick={()=>saveToFabrics(items)}>Save all to Fabrics</button>
           <button type="button" className="btn btn-primary" disabled={!stats.ready} onClick={()=>saveToPhone(items)}><Icon name="download" className="ico-sm"/> Save all to phone</button>
         </div>
       </div>
@@ -578,6 +604,7 @@ const FabricWorkflow = ({onGoto, initialFabricId}) => {
               <div className="fabric-modal-image-actions"><button type="button" className="btn btn-ghost" onClick={()=>fabricImageInputRef.current?.click()}><Icon name="refresh" className="ico-sm"/> Change image</button><button type="button" className="btn btn-ghost" onClick={()=>fabricImageInputRef.current?.click()}><Icon name="upload" className="ico-sm"/> Upload from device</button><input ref={fabricImageInputRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={handleFabricImageChange}/></div>
             </div>
             {fabricEditorNotice && <div className="fabric-editor-notice"><Icon name="check" className="ico-sm"/> {fabricEditorNotice}</div>}
+            <button type="button" className="btn btn-ghost" disabled={!editingFabric.compressedUrl || savingLibraryFabrics} onClick={()=>saveToFabrics([editingFabric],setFabricEditorNotice)}>Save to Fabrics</button>
             <button type="button" className="btn btn-blush fabric-editor-primary" onClick={saveFabricDetails}>Save Changes</button>
           </div> : <div className="fabric-editor-body">
             <div className="fabric-modal-source"><span>FABRIC</span><strong>{editingFabric.name || 'Unnamed fabric'}</strong></div>
