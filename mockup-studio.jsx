@@ -10,6 +10,11 @@
   const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
   const labelFor = file => file.name.replace(/\.[^.]+$/, '');
   const slug = name => name.trim().replace(/[^a-z0-9_-]+/gi, '-').replace(/^-|-$/g, '') || 'pad';
+  const placementTools = {
+    x: { label: 'Horizontal position', short: 'Horizontal', min: -1, max: 1, step: 0.01 },
+    y: { label: 'Vertical position', short: 'Vertical', min: -1, max: 1, step: 0.01 },
+    angle: { label: 'Rotation', short: 'Rotate', min: -180, max: 180, step: 1 },
+  };
   const allowedOutlineIds = ['moon_rise', 'staple', 'mega_pad', 'surged_curvy'];
   const labels = { moon_rise: 'Moon Rise', staple: 'Staple', mega_pad: 'Mega Pad', surged_curvy: 'Curvy' };
 
@@ -125,9 +130,10 @@
     }
 
     return <div className="wp-mock-library">
-      <div className="wp-mock-tools">
-        <label>Search {isFabric ? 'fabrics' : 'cutouts'}<input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label>
-        <label className="wp-sil-upload">{working ? 'Importing…' : isFabric ? 'Import fabric photos' : 'Import PNG or SVG'}
+      <div className="wp-mock-gallery-tools">
+        <input type="search" aria-label={isFabric ? 'Search fabrics' : 'Search cutouts'}
+          placeholder={isFabric ? 'Search fabrics' : 'Search cutouts'} value={search} onChange={e => setSearch(e.target.value)} />
+        <label className="wp-sil-upload">{working ? 'Importing…' : isFabric ? 'Import photos' : 'Import PNG/SVG'}
           <input type="file" multiple accept={isFabric ? imageTypes.join(',') : 'image/png,image/svg+xml,.svg'}
             disabled={working} onChange={importFiles} aria-label={isFabric ? 'Import fabric photos' : 'Import PNG or SVG'} />
         </label>
@@ -147,6 +153,9 @@
   function MockupStudio({ currentOutline, currentName, active }) {
     const [cards, setCards] = useState([]);
     const [tab, setTab] = useState('cutout');
+    const [panel, setPanel] = useState('');
+    const [placementTool, setPlacementTool] = useState('x');
+    const toolsId = React.useId();
     const [cutoutId, setCutoutId] = useState(currentOutline ? 'current' : '');
     const [fabricId, setFabricId] = useState('');
     const [opening, setOpening] = useState(null);
@@ -247,6 +256,7 @@
     const selectFabric = id => {
       setNotice(null);
       setShowFullPhoto(false);
+      if (!id) setPanel(current => current === 'fabric' ? '' : current);
       setFabricId(id);
     };
     const move = (key, value) => setPlacement(prev => ({ ...prev, [key]: Number(value) }));
@@ -345,6 +355,11 @@
 
     const viewingPhoto = showFullPhoto && !!fabric;
     const adjusting = !!fabric && !!opening && !viewingPhoto;
+    const { label, min, max, step } = placementTools[placementTool];
+    const togglePanel = key => {
+      if (key !== 'export') setShowFullPhoto(false);
+      setPanel(current => current === key ? '' : key);
+    };
     return <section className="wp-mock" aria-label="Cutout workspace" aria-busy={!!busy}>
       <div className="wp-mock-stage">
         <div className="wp-mock-preview">
@@ -354,21 +369,64 @@
             onPointerUp={finishDrag} onPointerCancel={finishDrag} onLostPointerCapture={finishDrag} />
             : <p>{loading ? 'Opening cutout…' : 'Choose a cutout or a silhouette outline.'}</p>}
         </div>
-        {fabric && <div className="wp-mock-stage-controls">
-          {opening && <div className="wp-mock-zoom" role="group" aria-label="Fabric zoom controls">
-            <button type="button" aria-label="Zoom fabric out" disabled={placement.zoom <= minZoom}
-              onClick={() => setZoom(placement.zoom / 1.25)}>−</button>
-            <label>Fabric zoom <span>{Math.round(placement.zoom * 100)}%</span>
-              <input type="range" aria-label="Fabric zoom" min={minZoom} max={maxZoom} step="0.01"
-                value={placement.zoom} onChange={e => setZoom(Number(e.target.value))} />
-            </label>
-            <button type="button" aria-label="Zoom fabric in" disabled={placement.zoom >= maxZoom}
-              onClick={() => setZoom(placement.zoom * 1.25)}>+</button>
+        {(fabric || opening) && <div className="wp-mock-stage-controls">
+          {fabric && <div className="wp-mock-zoom-row">
+            {opening && <div className="wp-mock-zoom" role="group" aria-label="Fabric zoom controls">
+              <button type="button" aria-label="Zoom fabric out" disabled={placement.zoom <= minZoom}
+                onClick={() => setZoom(placement.zoom / 1.25)}>−</button>
+              <label><span>{Math.round(placement.zoom * 100)}%</span>
+                <input type="range" aria-label="Fabric zoom" min={minZoom} max={maxZoom} step="0.01"
+                  value={placement.zoom} onChange={e => setZoom(Number(e.target.value))} />
+              </label>
+              <button type="button" aria-label="Zoom fabric in" disabled={placement.zoom >= maxZoom}
+                onClick={() => setZoom(placement.zoom * 1.25)}>+</button>
+            </div>}
+            <button type="button" aria-label={viewingPhoto ? 'Back to mockup' : 'View full photo'}
+              aria-pressed={viewingPhoto} onClick={() => setShowFullPhoto(value => !value)}>
+              {viewingPhoto ? 'Mockup' : 'Full photo'}
+            </button>
           </div>}
-          <button type="button" aria-pressed={viewingPhoto} onClick={() => setShowFullPhoto(value => !value)}>
-            {viewingPhoto ? 'Back to mockup' : 'View full photo'}
-          </button>
+          {opening && <>
+            <div className="wp-mock-toolbar" role="group" aria-label="Cutout tools">
+              <button type="button" aria-expanded={panel === 'cutout'} aria-controls={toolsId + '-cutout'}
+                onClick={() => togglePanel('cutout')}>Edit cutout</button>
+              {fabric && <button type="button" aria-expanded={panel === 'fabric'} aria-controls={toolsId + '-fabric'}
+                onClick={() => togglePanel('fabric')}>Adjust fabric</button>}
+              <button type="button" aria-expanded={panel === 'export'} aria-controls={toolsId + '-export'}
+                onClick={() => togglePanel('export')}>Export</button>
+            </div>
+            <div className="wp-mock-drawer wp-mock-cutout-fields" id={toolsId + '-cutout'} hidden={panel !== 'cutout'}>
+              <label>Cutout name<input value={name} onChange={e => setName(e.target.value)} /></label>
+              <label>Outside colour<input type="color" value={color} onChange={e => setColor(e.target.value)} /></label>
+            </div>
+            {fabric && <div className="wp-mock-drawer wp-mock-placement" id={toolsId + '-fabric'} hidden={panel !== 'fabric'}>
+              <div className="wp-mock-toolbar" role="group" aria-label="Fabric placement">
+                {Object.entries(placementTools).map(([key, tool]) => <button type="button" key={key}
+                  aria-pressed={placementTool === key} onClick={() => setPlacementTool(key)}>{tool.short}</button>)}
+              </div>
+              <label className="wp-mock-placement-slider">
+                {label}<input type="range" min={min} max={max} step={step} value={placement[placementTool]}
+                  onChange={e => { setShowFullPhoto(false); move(placementTool, e.target.value); }} />
+              </label>
+              <div className="wp-mock-tools">
+                <button type="button" onClick={() => { setShowFullPhoto(false); setPlacement(initialPlacement); }}>Reset placement</button>
+                <button type="button" onClick={() => selectFabric('')}>Remove fabric</button>
+              </div>
+            </div>}
+            <div className="wp-mock-drawer wp-mock-toolbar" id={toolsId + '-export'} hidden={panel !== 'export'}>
+              <button type="button" aria-label="Save cutout to Gallery" disabled={!prepared || !!busy} onClick={saveGallery}>To Gallery</button>
+              <button type="button" aria-label="Save cutout PNG" disabled={!prepared || !!busy}
+                onClick={() => saveFile(prepared.cutout, 'cutout')}>Cutout PNG</button>
+              <button type="button" aria-label="Save fabric mockup" disabled={!prepared?.mockup || !!busy || loadingFabric}
+                onClick={() => saveFile(prepared.mockup, 'mockup')}>Mockup PNG</button>
+            </div>
+          </>}
         </div>}
+        <div className="wp-mock-feedback">
+          {loadingFabric && <p role="status">Opening fabric…</p>}
+          {busy && <p role="status">{busy}</p>}
+          {notice && <p role={notice.error ? 'alert' : 'status'}>{notice.message}</p>}
+        </div>
       </div>
       <div className="wp-mock-panel">
         <h3>Saved Gallery</h3>
@@ -385,31 +443,6 @@
             <input type="file" accept=".json,application/json" aria-label="Import Wonder Pads library" onChange={importSite} />
           </label>
         </fieldset>
-        {opening && <div className="wp-mock-settings">
-          <div className="wp-mock-tools">
-            <label>Cutout name<input value={name} onChange={e => setName(e.target.value)} /></label>
-            <label>Outside colour<input type="color" value={color} onChange={e => setColor(e.target.value)} /></label>
-          </div>
-          {loadingFabric && <p role="status">Opening fabric…</p>}
-          {fabric && <fieldset className="wp-mock-adjust">
-            <legend>Adjust fabric</legend>
-            {[['x', 'Horizontal position', -1, 1, 0.01], ['y', 'Vertical position', -1, 1, 0.01],
-              ['angle', 'Rotation', -180, 180, 1]].map(([key, label, min, max, step]) =>
-              <label key={key}>{label}<input type="range" min={min} max={max} step={step}
-                value={placement[key]} onChange={e => move(key, e.target.value)} /></label>)}
-            <div className="wp-mock-tools">
-              <button type="button" onClick={() => setPlacement(initialPlacement)}>Reset placement</button>
-              <button type="button" onClick={() => selectFabric('')}>Remove fabric</button>
-            </div>
-          </fieldset>}
-          <div className="wp-mock-tools">
-            <button type="button" disabled={!prepared || !!busy} onClick={saveGallery}>Save cutout to Gallery</button>
-            <button type="button" disabled={!prepared || !!busy} onClick={() => saveFile(prepared.cutout, 'cutout')}>Save cutout PNG</button>
-            <button type="button" disabled={!prepared?.mockup || !!busy || loadingFabric} onClick={() => saveFile(prepared.mockup, 'mockup')}>Save fabric mockup</button>
-          </div>
-        </div>}
-        {busy && <p role="status">{busy}</p>}
-        {notice && <p role={notice.error ? 'alert' : 'status'}>{notice.message}</p>}
       </div>
     </section>;
   }
