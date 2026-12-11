@@ -985,7 +985,7 @@
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-            navigator.serviceWorker.register('sw.js?v=126-fabric-cutouts', { updateViaCache: 'none' })
+            navigator.serviceWorker.register('sw.js?v=128-compact-cutout', { updateViaCache: 'none' })
 .then(reg => {
         // If a new SW is waiting, activate it immediately
         if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
@@ -1014,8 +1014,8 @@
 <script>window.pdfjsLib = window.pdfjsLib || window['pdfjs-dist/build/pdf'];</script>
 
 <script src="gallery-store.js?v=126-fabric-cutouts"></script>
-<script src="mockup-renderer.js?v=126-fabric-cutouts"></script>
-<link rel="stylesheet" href="mockup-studio.css?v=126-fabric-cutouts">
+<script src="mockup-renderer.js?v=127-fabric-zoom"></script>
+<link rel="stylesheet" href="mockup-studio.css?v=128-compact-cutout">
 <script src="bg-removal.js?v=79-context-ribbon"></script>
 <script src="proxy-config.js?v=79-context-ribbon"></script>
 <script src="gemini.js?v=79-context-ribbon"></script>
@@ -1026,8 +1026,8 @@
 <script type="text/babel" src="preset-builder.jsx?v=79-context-ribbon"></script>
 <link rel="stylesheet" href="silhouette-studio.css?v=123-workstations"/>
 <script src="silhouette-engine.js?v=89-box-saved-crops"></script>
-<script type="text/babel" src="mockup-studio.jsx?v=126-fabric-cutouts"></script>
-<script type="text/babel" src="silhouette-studio.jsx?v=126-fabric-cutouts"></script>
+<script type="text/babel" src="mockup-studio.jsx?v=128-compact-cutout"></script>
+<script type="text/babel" src="silhouette-studio.jsx?v=127-fabric-zoom"></script>
 <script type="text/babel" src="production.jsx?v=124-photo-compress"></script>
 <script type="text/babel" src="fabric-prep.jsx?v=126-fabric-cutouts"></script>
 <script type="text/babel" src="resize-studio.jsx?v=123-workstations"></script>

@@ -107,8 +107,8 @@
       const offsetY = placement.y * height;
       const localX = Math.cos(angle) * offsetX + Math.sin(angle) * offsetY;
       const localY = -Math.sin(angle) * offsetX + Math.cos(angle) * offsetY;
-      const maxX = Math.max(0, (fabricWidth - width * cos - height * sin) / 2);
-      const maxY = Math.max(0, (fabricHeight - width * sin - height * cos) / 2);
+      const maxX = Math.abs(fabricWidth - width * cos - height * sin) / 2;
+      const maxY = Math.abs(fabricHeight - width * sin - height * cos) / 2;
       const clamp = (value, max) => Math.max(-max, Math.min(max, value));
       context.save();
       context.translate(width / 2, height / 2);
