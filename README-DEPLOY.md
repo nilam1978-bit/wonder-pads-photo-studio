@@ -24,11 +24,17 @@ Use **Save to Gallery** for every finished pattern piece. In Saved Gallery, sele
 
 ## Cutouts and fabric mockups
 
-Open **Silhouette → Cutout** to use the current outline, or open **Saved Gallery** from the Studio menu. Import a cutout PNG or a silhouette SVG, or choose **Import Wonder Pads library** to load a Wonder Pads library file with approved pad sizes and fabrics. These assets are stored in the browser on the device that imported them.
+Open **Silhouette → Cutout** to use the current outline, or open **Saved Gallery** from the Studio menu. Import a cutout PNG or a silhouette SVG, or choose **Import library file** in Cutouts to load an existing library backup. These assets are stored in the browser on the device that imported them.
 
-Select a cutout, choose an outside colour and pick a fabric from **Fabrics**. Drag the print in the preview or use the position, zoom and rotation sliders. In **Compress**, use **Save all to Fabrics** or open a prepared fabric and choose **Save to Fabrics**.
+Select a cutout, choose an outside colour and pick a fabric from **Fabrics**. Drag the fabric in the preview, pinch to zoom and twist with two fingers to rotate. On a computer, drag and use the scroll wheel over the preview to zoom. In **Compress**, use **Save all to Fabrics** or open a prepared fabric and choose **Save to Fabrics**.
 
 **Save cutout to Gallery** keeps a reusable PNG in the app. **Save cutout PNG** and **Save fabric mockup** open the file share sheet when available and download a PNG otherwise. On iPhone, choose **Save to Files** in the share sheet to keep the PNG file.
+
+### Connect the Wonder Pads catalogue
+
+Deploy this repository to the **wonder-pads-photo-studio** Cloudflare Worker. Wrangler binds the existing Wonder Pads D1 catalogue and R2 fabric bucket. In the Worker's **Settings → Variables and Secrets**, add a **Secret** named `WP_FABRIC_LIBRARY_KEY` with a strong generated value, then deploy. Use a dedicated key for this gallery.
+
+In Photo Studio, open **Silhouette → Cutout → Fabrics → Wonder Pads**, enter the key, and select a fabric to use it in the preview and save it locally. The catalogue reads current published fabric records, and only the photos you select are imported into your device gallery. The session expires after 12 hours. **On this device** contains the local fabric gallery and the option to import your own photos.
 
 ## Mobile interaction
 
